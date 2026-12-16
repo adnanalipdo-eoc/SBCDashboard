@@ -8,8 +8,8 @@
 <style>
   :root{--bg:#f4f6f9;--card:#fff;--text:#1f2933;--muted:#6b7785;--border:#dde2e8;--primary:#1f4e79}
   *{box-sizing:border-box}
-  body{margin:0;padding-left:64px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
-  header{width:calc(100% + 64px);margin-left:-64px;background:var(--primary);color:#fff;padding:16px 24px 16px 88px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+  body{margin:0;padding-left:220px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  header{width:calc(100% + 220px);margin-left:-220px;background:var(--primary);color:#fff;padding:16px 24px 16px 244px;display:flex;justify-content:space-between;align-items:center;gap:16px}
   .header-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
   header h1{margin:0;font-size:1.4rem}
   header p{margin:3px 0 0;font-size:.86rem;opacity:.88}
@@ -28,23 +28,19 @@
   .status{font-size:.88rem;color:var(--muted)}
   .header-actions .status{color:#fff}
   .error{color:#8a1c1c}
-  .hover-sidebar{position:fixed;z-index:2000;left:10px;top:50%;width:52px;padding:7px;background:#fff;border:1px solid var(--border);border-radius:13px;
-    box-shadow:0 6px 22px rgba(31,41,51,.18);transform:translateY(-50%);overflow:visible;transition:width .18s ease}
-  .hover-sidebar:hover,.hover-sidebar:focus-within,.hover-sidebar.is-open{width:220px}
-  .hover-sidebar nav{display:grid;gap:5px}
-  .hover-sidebar a,.hover-sidebar summary,.hover-sidebar button{display:flex;width:100%;min-height:42px;align-items:center;gap:12px;padding:9px 10px;border:0;border-radius:8px;background:transparent;
+  .site-sidebar{position:fixed;z-index:2000;inset:0 auto 0 0;width:220px;padding:20px 12px;background:#fff;border-right:1px solid var(--border);
+    box-shadow:2px 0 12px rgba(31,41,51,.08);overflow-y:auto}
+  .site-sidebar nav{display:grid;gap:5px}
+  .site-sidebar a,.site-sidebar summary,.site-sidebar button{display:flex;width:100%;min-height:42px;align-items:center;gap:12px;padding:9px 10px;border:0;border-radius:8px;background:transparent;
     color:var(--text);font:inherit;font-weight:600;text-align:left;text-decoration:none;white-space:nowrap;cursor:pointer}
-  .hover-sidebar a:hover,.hover-sidebar summary:hover,.hover-sidebar button:hover,.hover-sidebar a[aria-current="page"]{background:#e8f0f7;color:var(--primary)}
-  .hover-sidebar .side-icon{flex:0 0 22px;text-align:center;font-size:1.05rem}
-  .hover-sidebar .side-label{max-width:0;overflow:hidden;opacity:0;transition:max-width .18s ease,opacity .12s ease}
-  .hover-sidebar:hover .side-label,.hover-sidebar:focus-within .side-label,.hover-sidebar.is-open .side-label{max-width:160px;opacity:1}
-  .hover-sidebar details{min-width:0}
-  .hover-sidebar summary{list-style:none}
-  .hover-sidebar summary::-webkit-details-marker{display:none}
-  .hover-sidebar .side-submenu{display:none;padding:2px 0 3px 34px}
-  .hover-sidebar details[open] .side-submenu{display:grid;gap:3px}
-  .hover-sidebar .side-submenu button{min-height:38px;font-size:.88rem}
-  .hover-sidebar:focus-visible,.hover-sidebar a:focus-visible,.hover-sidebar button:focus-visible,.hover-sidebar summary:focus-visible{outline:2px solid #1f77b4;outline-offset:2px}
+  .site-sidebar a:hover,.site-sidebar summary:hover,.site-sidebar button:hover,.site-sidebar a[aria-current="page"]{background:#e8f0f7;color:var(--primary)}
+  .site-sidebar .side-icon{flex:0 0 22px;text-align:center;font-size:1.05rem}
+  .site-sidebar details{min-width:0}
+  .site-sidebar summary{list-style:none}
+  .site-sidebar summary::-webkit-details-marker{display:none}
+  .site-sidebar .side-submenu{display:grid;gap:3px;padding:2px 0 3px 34px}
+  .site-sidebar .side-submenu button{min-height:38px;font-size:.88rem}
+  .site-sidebar:focus-visible,.site-sidebar a:focus-visible,.site-sidebar button:focus-visible,.site-sidebar summary:focus-visible{outline:2px solid #1f77b4;outline-offset:2px}
   .activity-grid{display:grid;gap:20px}
   .activity-card{overflow:hidden;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 3px 14px rgba(31,41,51,.07)}
   .activity-head{padding:20px 24px 16px}
@@ -61,19 +57,35 @@
   .activity-footer{display:flex;justify-content:flex-end;padding:0 24px 20px}
   .empty-state{padding:36px 20px;text-align:center;color:var(--muted);background:#f8fafc;border:1px dashed #cbd3dc;border-radius:8px}
   .delete-btn{background:#a62d2d;padding:6px 9px;font-size:.82rem}
-  @media(max-width:700px){header{align-items:flex-start;flex-direction:column}.header-actions{justify-content:flex-start}.form-grid{grid-template-columns:1fr}.wide{grid-column:auto}.actions{align-items:flex-start;flex-direction:column}.activity-head{padding:16px}.activity-title{font-size:1.2rem}.activity-gallery{padding:0 12px}.activity-gallery.double{grid-template-columns:1fr}.activity-gallery img,.activity-gallery.double img{height:clamp(240px,70vw,430px)}.activity-details{padding:15px 16px}.activity-footer{padding:0 16px 16px}}
+  @media(max-width:700px){
+    body{padding-left:64px}
+    header{width:calc(100% + 64px);margin-left:-64px;padding-left:84px;align-items:flex-start;flex-direction:column}
+    .header-actions{justify-content:flex-start}
+    .site-sidebar{width:64px;padding:16px 6px}
+    .site-sidebar a,.site-sidebar summary,.site-sidebar button{justify-content:center;gap:0;padding:9px 6px}
+    .site-sidebar .side-label{display:none}
+    .site-sidebar .side-submenu{position:fixed;left:64px;top:125px;width:170px;padding:8px;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 14px rgba(31,41,51,.16)}
+    .site-sidebar details:not([open]) .side-submenu{display:none}
+    .form-grid{grid-template-columns:1fr}
+    .wide{grid-column:auto}
+    .actions{align-items:flex-start;flex-direction:column}
+    .activity-head{padding:16px}
+    .activity-title{font-size:1.2rem}
+    .activity-gallery{padding:0 12px}
+    .activity-gallery.double{grid-template-columns:1fr}
+    .activity-gallery img,.activity-gallery.double img{height:clamp(240px,70vw,430px)}
+    .activity-details{padding:15px 16px}
+    .activity-footer{padding:0 16px 16px}
+  }
 </style>
 </head>
 <body>
-<aside class="hover-sidebar" aria-label="Dashboard navigation">
-  <button class="sidebar-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false">
-    <span class="side-icon" aria-hidden="true">☰</span><span class="side-label">Menu</span>
-  </button>
+<aside class="site-sidebar" aria-label="Dashboard navigation">
   <nav>
-    <a href="index.html"><span class="side-icon" aria-hidden="true">📊</span><span class="side-label">Dashboard</span></a>
-    <a href="activities.html" aria-current="page"><span class="side-icon" aria-hidden="true">🗂️</span><span class="side-label">Activities</span></a>
-    <details>
-      <summary><span class="side-icon" aria-hidden="true">⇩</span><span class="side-label">Export</span></summary>
+    <a href="index.html" title="Dashboard"><span class="side-icon" aria-hidden="true">📊</span><span class="side-label">Dashboard</span></a>
+    <a href="activities.html" aria-current="page" title="Activities"><span class="side-icon" aria-hidden="true">🗂️</span><span class="side-label">Activities</span></a>
+    <details open>
+      <summary title="Export"><span class="side-icon" aria-hidden="true">⇩</span><span class="side-label">Export</span></summary>
       <div class="side-submenu">
         <button id="downloadActivitiesPptx" type="button" disabled>PowerPoint</button>
         <button id="downloadActivitiesExcel" type="button" disabled>Excel</button>
@@ -536,21 +548,6 @@ $("cancelActivity").addEventListener("click", () => {
 });
 $("downloadActivitiesExcel").addEventListener("click", downloadActivitiesExcel);
 $("downloadActivitiesPptx").addEventListener("click", downloadActivitiesPowerPoint);
-
-const sidebar = document.querySelector(".hover-sidebar");
-const sidebarToggle = sidebar.querySelector(".sidebar-toggle");
-sidebarToggle.addEventListener("click", () => {
-  const expanded = sidebar.classList.toggle("is-open");
-  sidebarToggle.setAttribute("aria-expanded", String(expanded));
-});
-sidebar.addEventListener("keydown", event => {
-  if (event.key === "Escape"){
-    sidebar.classList.remove("is-open");
-    sidebarToggle.setAttribute("aria-expanded", "false");
-    sidebar.querySelector("details").open = false;
-    sidebarToggle.focus();
-  }
-});
 
 (async function init(){
   try {
