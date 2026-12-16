@@ -470,6 +470,13 @@ async function exportPowerPoint(){
     presentationXml=presentationXml.replace(notesMaster[0],'');
     presentationXml=presentationXml.replace(slideMasters[0],slideMasters[0]+notesMaster[0]);
     zip.file('ppt/presentation.xml',presentationXml);
+    const contentTypes=zip.file('[Content_Types].xml');
+    if(!contentTypes)throw new Error('Generated presentation is missing its content types.');
+    let contentTypesXml=await contentTypes.async('string');
+    for(const match of [...contentTypesXml.matchAll(/<Override\s+PartName="(\/ppt\/slideMasters\/[^"]+)"[^>]*\/>/g)]){
+      if(!zip.file(match[1].slice(1)))contentTypesXml=contentTypesXml.replace(match[0],'');
+    }
+    zip.file('[Content_Types].xml',contentTypesXml);
     const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.presentationml.presentation'});
     const url=URL.createObjectURL(blob),link=document.createElement('a');
     link.href=url;link.download=fileName;document.body.appendChild(link);link.click();link.remove();
