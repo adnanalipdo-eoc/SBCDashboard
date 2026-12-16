@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PMC & Refusal Clusters Dashboard</title>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/shpjs@4.0.4/dist/shp.min.js"></script>
+
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#fff; --text:#1f2933; --muted:#6b7785; --border:#dde2e8;
+    --primary:#1f4e79; --red:#d62728; --green:#2ca02c; --orange:#ff7f0e; --blue:#1f77b4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  header{background:var(--primary);color:#fff;padding:14px 24px}
+  header h1{margin:0;font-size:1.35rem}
+  header p{margin:2px 0 0;font-size:.85rem;opacity:.85}
+  .filters{position:sticky;top:0;z-index:1000;display:flex;flex-wrap:wrap;gap:12px;align-items:center;
+    background:var(--card);padding:10px 24px;border-bottom:1px solid var(--border)}
+  .filters label.t{font-size:.8rem;color:var(--muted);margin-right:4px}
+  main{padding:18px 24px;max-width:1500px;margin:0 auto}
+  .alert{background:#fde8e8;border:1px solid #f5b5b5;color:#8a1c1c;padding:12px 16px;border-radius:8px;margin-bottom:14px;display:none}
+
+  /* multi-select */
+  .ms{position:relative}
+  .ms-btn,select{font:inherit;font-size:.9rem;padding:7px 12px;border:1px solid var(--border);border-radius:6px;background:#fff;cursor:pointer;min-width:180px;text-align:left}
+  .ms-panel{display:none;position:absolute;top:100%;left:0;margin-top:4px;background:#fff;border:1px solid var(--border);
+    border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.12);min-width:240px;max-height:320px;overflow:auto;padding:8px}
+  .ms.open .ms-panel{display:block}
+  .ms-panel .acts{display:flex;gap:10px;padding:2px 4px 8px;border-bottom:1px solid var(--border);margin-bottom:6px;font-size:.8rem}
+  .ms-panel .acts a{color:var(--primary);cursor:pointer;text-decoration:underline}
+  .ms-panel label{display:flex;gap:8px;align-items:center;padding:4px;font-size:.88rem;cursor:pointer;border-radius:4px}
+  .ms-panel label:hover{background:#f0f4f8}
+
+  /* KPI */
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:18px}
+  .kpi{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px 18px;border-left:5px solid var(--primary)}
+  .kpi .l{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .kpi .v{font-size:2rem;font-weight:700;margin-top:4px}
+  .kpi .s{font-size:.9rem;color:var(--muted);margin-top:2px}
+  .kpi.red{border-left-color:var(--red)} .kpi.green{border-left-color:var(--green)}
+  .kpi.orange{border-left-color:var(--orange)} .kpi.blue{border-left-color:var(--blue)}
+
+  /* tabs */
+  .tabs{display:flex;gap:6px;margin-bottom:14px;border-bottom:2px solid var(--border)}
+  .tab{padding:9px 18px;border:none;background:none;font:inherit;cursor:pointer;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-2px}
+  .tab.active{color:var(--primary);border-bottom-color:var(--primary);font-weight:600}
+  .pane{display:none} .pane.active{display:block}
+
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;margin-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+  .card h3{margin:0 0 10px;font-size:1rem}
+  .card .head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+  .card .head h3{margin:0}
+  .chartbox{position:relative;height:330px}
+  .map{height:600px;border-radius:8px;border:1px solid var(--border)}
+
+  /* leaflet extras */
+  .info{background:rgba(255,255,255,.95);padding:8px 10px;border-radius:6px;box-shadow:0 0 10px rgba(0,0,0,.25);font-size:.8rem;line-height:1.5;max-width:260px}
+  .legend i{display:inline-block;width:18px;height:14px;margin-right:6px;vertical-align:middle;border:1px solid #555}
+  .lbl{background:transparent!important;border:none!important;box-shadow:none!important;font-size:10px;font-weight:600;color:#000;
+    text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;padding:0;white-space:nowrap}
+  .lbl::before{display:none!important}
+  .hide-lbl .lbl{display:none}
+  footer{text-align:center;color:var(--muted);font-size:.8rem;padding:18px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📊 PMC & Refusal Clusters Dashboard</h1>
+  <p>Campaign-wise PMC coverage and refusal cluster monitoring</p>
+</header>
+
+<div class="filters">
+  <div><label class="t">Campaign</label><span class="ms" id="msCampaign"></span></div>
+  <div><label class="t">District</label><span class="ms" id="msDistrict"></span></div>
+</div>
+
+<main>
+  <div class="alert" id="alert"></div>
+
+  <!-- Scorecards -->
+  <section class="kpis">
+    <div class="kpi red"><div class="l"># of PMCs</div><div class="v" id="kPmc">–</div><div class="s">&nbsp;</div></div>
+    <div class="kpi green"><div class="l">PMCs Covered</div><div class="v" id="kCov">–</div><div class="s" id="kCovP">&nbsp;</div></div>
+    <div class="kpi orange"><div class="l">Refusal Clusters Reported</div><div class="v" id="kRef">–</div><div class="s">&nbsp;</div></div>
+    <div class="kpi blue"><div class="l">Refusal Clusters Broken</div><div class="v" id="kBrk">–</div><div class="s" id="kBrkP">&nbsp;</div></div>
+  </section>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="charts">📈 Charts</button>
+    <button class="tab" data-tab="dmaps">🗺️ District Maps</button>
+    <button class="tab" data-tab="umaps">🗺️ UC Maps</button>
+  </div>
+
+  <!-- Charts -->
+  <div class="pane active" id="pane-charts">
+    <div class="grid2">
+      <div class="card"><h3>District-wise PMCs: Reported vs Covered</h3><div class="chartbox"><canvas id="chPmc"></canvas></div></div>
+      <div class="card"><h3>District-wise Refusal Clusters: Reported vs Broken</h3><div class="chartbox"><canvas id="chRef"></canvas></div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h3>Top 5 Districts with PMCs</h3><div class="chartbox"><canvas id="chTopPmc"></canvas></div></div>
+      <div class="card"><h3>Top 5 Districts with Refusal Clusters</h3><div class="chartbox"><canvas id="chTopRef"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- District maps -->
+  <div class="pane" id="pane-dmaps">
+    <div class="card" style="margin-bottom:16px">
+      <div class="head"><h3>District-wise PMCs</h3>
+        <select id="selDPmc"></select></div>
+      <div id="mapDPmc" class="map"></div>
+    </div>
+    <div class="card">
+      <div class="head"><h3>District-wise Refusal Clusters</h3>
+        <select id="selDRef"></select></div>
+      <div id="mapDRef" class="map"></div>
+    </div>
+  </div>
+
+  <!-- UC maps -->
+  <div class="pane" id="pane-umaps">
+    <div class="card" style="margin-bottom:16px">
+      <div class="head"><h3>UC-wise Maps</h3>
+        <div><label class="t" style="font-size:.8rem;color:var(--muted)">District&nbsp;</label>
+        <select id="selUcDistrict"></select></div></div>
+      <p style="margin:0;font-size:.82rem;color:var(--muted)">Zoom in to see UC labels.</p>
+    </div>
+    <div class="card" style="margin-bottom:16px">
+      <div class="head"><h3>UC-wise PMCs</h3><select id="selUPmc"></select></div>
+      <div id="mapUPmc" class="map"></div>
+    </div>
+    <div class="card">
+      <div class="head"><h3>UC-wise Refusal Clusters</h3><select id="selURef"></select></div>
+      <div id="mapURef" class="map"></div>
+    </div>
+  </div>
+</main>
+
+<footer>Boundaries are drawn from the shapefiles in <code>data/shp/</code></footer>
+
+<script>
+/* ===========================================================
+   CONFIG  –  edit file paths / column names here
+   =========================================================== */
+const CONFIG = {
+  csv: "data/campaign_data.csv",
+  districtGeo: "data/shp/districts",   // base name (no extension), a .zip, or a .geojson
+  ucGeo: "data/shp/ucs",
+  csvCols: {
+    campaign: "campaign", district: "district", uc: "uc",
+    pmcRep: "pmc_reported", pmcCov: "pmc_covered",
+    refRep: "refusal_clusters_reported", refBrk: "refusal_clusters_broken"
+  },
+  shpCols: { district: "DISTRICT", uc: "UC" },   // attribute names in the shapefiles
+  ucLabelMinZoom: 10                              // UC labels appear at this zoom
+};
+
+/* ===========================================================
+   HELPERS
+   =========================================================== */
+const $ = id => document.getElementById(id);
+const norm = s => String(s ?? "").trim().toUpperCase().replace(/\s+/g, " ");
+const fmt = n => Number(n).toLocaleString();
+const pct = (a, b) => b > 0 ? Math.round(a / b * 1000) / 10 : 0;
+const zero = () => ({ pmcRep: 0, pmcCov: 0, refRep: 0, refBrk: 0, pmcPct: 0, refPct: 0 });
+
+const METRICS_PMC = { "PMCs reported": "pmcRep", "PMCs covered": "pmcCov", "PMC coverage %": "pmcPct" };
+const METRICS_REF = { "Refusal clusters reported": "refRep", "Refusal clusters broken": "refBrk", "Refusal clusters broken %": "refPct" };
+const RAMPS = {
+  pmcRep: ["#fee5d9", "#fb6a4a", "#a50f15"],
+  pmcCov: ["#e5f5e0", "#74c476", "#006d2c"],
+  pmcPct: ["#d73027", "#fee08b", "#1a9850"],
+  refRep: ["#feedde", "#fd8d3c", "#a63603"],
+  refBrk: ["#deebf7", "#6baed6", "#08519c"],
+  refPct: ["#d73027", "#fee08b", "#1a9850"]
+};
+
+function hex2rgb(h){ return [1,3,5].map(i => parseInt(h.substr(i,2),16)); }
+function ramp(stops, t){
+  t = Math.max(0, Math.min(1, t));
+  const n = stops.length - 1, i = Math.min(Math.floor(t * n), n - 1), f = t * n - i;
+  const a = hex2rgb(stops[i]), b = hex2rgb(stops[i + 1]);
+  return "rgb(" + a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(",") + ")";
+}
+function showError(msg){
+  const el = $("alert"); el.style.display = "block"; el.innerHTML = msg;
+}
+
+/* ===========================================================
+   STATE
+   =========================================================== */
+const S = { rows: [], dgeo: [], ugeo: [], campaigns: new Set(), districts: new Set(), allCampaigns: [], allDistricts: [] };
+const charts = {};
+const maps = {};
+
+/* ===========================================================
+   LOADERS
+   =========================================================== */
+function loadCSV(url){
+  return new Promise((resolve, reject) => {
+    Papa.parse(url, {
+      download: true, header: true, skipEmptyLines: true,
+      complete: r => resolve(r.data),
+      error: e => reject(new Error("Could not load " + url + " (" + (e.message || e) + ")"))
+    });
+  });
+}
+async function loadGeo(path){
+  let gj;
+  if (/\.(geojson|json)$/i.test(path)) gj = await (await fetch(path)).json();
+  else gj = await shp(path);
+  if (Array.isArray(gj)) gj = gj[0];
+  return gj.features || [];
+}
+
+/* ===========================================================
+   DATA
+   =========================================================== */
+function filteredRows(){
+  const c = CONFIG.csvCols;
+  return S.rows.filter(r => S.campaigns.has(r[c.campaign]) && S.districts.has(r[c.district]));
+}
+function aggregate(rows, keyFn){
+  const m = new Map();
+  rows.forEach(r => {
+    const k = keyFn(r);
+    if (!m.has(k)) m.set(k, zero());
+    const o = m.get(k);
+    o.pmcRep += r.pmcRep; o.pmcCov += r.pmcCov; o.refRep += r.refRep; o.refBrk += r.refBrk;
+  });
+  m.forEach(o => { o.pmcPct = pct(o.pmcCov, o.pmcRep); o.refPct = pct(o.refBrk, o.refRep); });
+  return m;
+}
+
+/* ===========================================================
+   MULTI-SELECT FILTER
+   =========================================================== */
+function buildMS(el, label, items, set, onChange){
+  el.className = "ms";
+  el.innerHTML = '<button type="button" class="ms-btn"></button><div class="ms-panel"></div>';
+  const btn = el.querySelector(".ms-btn"), panel = el.querySelector(".ms-panel");
+  const setLabel = () => btn.textContent = label + ": " + (set.size === items.length ? "All" : set.size + " selected") + " ▾";
+
+  panel.innerHTML = '<div class="acts"><a data-a="all">Select all</a><a data-a="none">Clear</a></div>' +
+    items.map((it, i) => `<label><input type="checkbox" data-i="${i}" ${set.has(it) ? "checked" : ""}> ${it}</label>`).join("");
+
+  panel.addEventListener("change", e => {
+    const i = e.target.dataset.i; if (i === undefined) return;
+    e.target.checked ? set.add(items[i]) : set.delete(items[i]);
+    setLabel(); onChange();
+  });
+  panel.addEventListener("click", e => {
+    const a = e.target.dataset.a; if (!a) return;
+    set.clear(); if (a === "all") items.forEach(x => set.add(x));
+    panel.querySelectorAll("input").forEach(cb => cb.checked = a === "all");
+    setLabel(); onChange();
+  });
+  btn.addEventListener("click", e => {
+    document.querySelectorAll(".ms.open").forEach(o => { if (o !== el) o.classList.remove("open"); });
+    el.classList.toggle("open"); e.stopPropagation();
+  });
+  panel.addEventListener("click", e => e.stopPropagation());
+  setLabel();
+}
+document.addEventListener("click", () => document.querySelectorAll(".ms.open").forEach(o => o.classList.remove("open")));
+
+/* ===========================================================
+   CHARTS
+   =========================================================== */
+function drawBar(id, labels, datasets, horizontal){
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart($(id), {
+    type: "bar",
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      indexAxis: horizontal ? "y" : "x",
+      plugins: { legend: { display: datasets.length > 1, position: "bottom" } },
+      scales: { x: { ticks: { autoSkip: false, maxRotation: 60 } }, y: { beginAtZero: true } }
+    }
+  });
+}
+function renderCharts(dAgg){
+  const rows = [...dAgg.entries()].map(([name, o]) => ({ name, ...o }));
+
+  const byPmc = [...rows].sort((a, b) => b.pmcRep - a.pmcRep);
+  drawBar("chPmc", byPmc.map(r => r.name), [
+    { label: "PMCs reported", data: byPmc.map(r => r.pmcRep), backgroundColor: "#d62728" },
+    { label: "PMCs covered",  data: byPmc.map(r => r.pmcCov), backgroundColor: "#2ca02c" }
+  ]);
+
+  const byRef = [...rows].sort((a, b) => b.refRep - a.refRep);
+  drawBar("chRef", byRef.map(r => r.name), [
+    { label: "Refusal clusters reported", data: byRef.map(r => r.refRep), backgroundColor: "#ff7f0e" },
+    { label: "Refusal clusters broken",   data: byRef.map(r => r.refBrk), backgroundColor: "#1f77b4" }
+  ]);
+
+  const t1 = byPmc.slice(0, 5);
+  drawBar("chTopPmc", t1.map(r => `${r.name} (${r.pmcPct}% covered)`),
+    [{ label: "PMCs reported", data: t1.map(r => r.pmcRep), backgroundColor: "#d62728" }], true);
+
+  const t2 = byRef.slice(0, 5);
+  drawBar("chTopRef", t2.map(r => `${r.name} (${r.refPct}% broken)`),
+    [{ label: "Refusal clusters reported", data: t2.map(r => r.refRep), backgroundColor: "#ff7f0e" }], true);
+}
+
+/* ===========================================================
+   MAPS
+   =========================================================== */
+function createMap(id, minLabelZoom){
+  const map = L.map(id, { zoomSnap: 0.25 }).setView([30, 70], 5);
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+    { attribution: "&copy; OpenStreetMap &copy; CARTO", maxZoom: 19 }).addTo(map);
+  const layer = L.layerGroup().addTo(map);
+
+  const info = L.control({ position: "topright" });
+  info.onAdd = function(){ this._div = L.DomUtil.create("div", "info"); this.update(); return this._div; };
+  info.update = function(html){ this._div.innerHTML = html || "Hover over an area"; };
+  info.addTo(map);
+
+  const legend = L.control({ position: "bottomright" });
+  legend.onAdd = () => L.DomUtil.create("div", "info legend");
+  legend.addTo(map);
+
+  const m = { map, layer, info, legend, bounds: null };
+  m.toggle = () => map.getContainer().classList.toggle("hide-lbl", map.getZoom() < minLabelZoom);
+  map.on("zoomend", m.toggle);
+  return m;
+}
+
+function drawMap(m, feats, agg, keyFn, labelFn, metric, metricTitle){
+  m.layer.clearLayers();
+  const legendEl = m.legend.getContainer();
+  if (!feats.length){ legendEl.innerHTML = "No boundaries to show"; m.bounds = null; return; }
+
+  const get = f => agg.get(keyFn(f.properties)) || zero();
+  const vals = feats.map(f => get(f)[metric]);
+  const min = Math.min(...vals), max = Math.max(...vals), span = (max - min) || 1;
+  const stops = RAMPS[metric];
+  const color = v => ramp(stops, (v - min) / span);
+
+  const gj = L.geoJSON({ type: "FeatureCollection", features: feats }, {
+    style: f => ({ fillColor: color(get(f)[metric]), color: "#000", weight: 1.2, fillOpacity: 0.85 }),
+    onEachFeature: (f, layer) => {
+      const o = get(f);
+      layer.bindTooltip(labelFn(f.properties), { permanent: true, direction: "center", className: "lbl" });
+      layer.on({
+        mouseover: e => {
+          e.target.setStyle({ weight: 3 }); e.target.bringToFront();
+          m.info.update(`<b>${labelFn(f.properties)}</b><br>
+            PMCs reported: <b>${fmt(o.pmcRep)}</b><br>
+            PMCs covered: <b>${fmt(o.pmcCov)}</b> (${o.pmcPct}%)<br>
+            Refusal clusters reported: <b>${fmt(o.refRep)}</b><br>
+            Refusal clusters broken: <b>${fmt(o.refBrk)}</b> (${o.refPct}%)`);
+        },
+        mouseout: e => { gj.resetStyle(e.target); m.info.update(); }
+      });
+    }
+  }).addTo(m.layer);
+
+  m.bounds = gj.getBounds();
+  m.map.fitBounds(m.bounds, { padding: [10, 10] });
+  m.toggle();
+
+  let html = `<b>${metricTitle}</b><br>`;
+  for (let i = 4; i >= 0; i--){
+    const v = min + span * i / 4;
+    html += `<i style="background:${color(v)}"></i>${metric.endsWith("Pct") ? v.toFixed(1) + "%" : fmt(Math.round(v))}<br>`;
+  }
+  legendEl.innerHTML = html;
+}
+
+function fillSelect(id, obj){
+  $(id).innerHTML = Object.keys(obj).map(k => `<option value="${obj[k]}">${k}</option>`).join("");
+}
+
+/* ===========================================================
+   RENDER
+   =========================================================== */
+function render(){
+  const c = CONFIG.csvCols, sc = CONFIG.shpCols;
+  const rows = filteredRows();
+
+  // scorecards
+  const t = rows.reduce((a, r) => { a.pmcRep += r.pmcRep; a.pmcCov += r.pmcCov; a.refRep += r.refRep; a.refBrk += r.refBrk; return a; }, zero());
+  $("kPmc").textContent = fmt(t.pmcRep);
+  $("kCov").textContent = fmt(t.pmcCov);   $("kCovP").textContent = pct(t.pmcCov, t.pmcRep) + "% of PMCs";
+  $("kRef").textContent = fmt(t.refRep);
+  $("kBrk").textContent = fmt(t.refBrk);   $("kBrkP").textContent = pct(t.refBrk, t.refRep) + "% of clusters";
+
+  // charts
+  const dAgg = aggregate(rows, r => r[c.district]);
+  renderCharts(dAgg);
+
+  // district maps
+  const dKey = new Map([...dAgg.keys()].map(n => [norm(n), n]));
+  const dAggN = new Map([...dAgg.entries()].map(([k, v]) => [norm(k), v]));
+  const dFeats = S.dgeo.filter(f => dKey.has(norm(f.properties[sc.district])));
+  const dMissing = [...dKey.keys()].filter(k => !S.dgeo.some(f => norm(f.properties[sc.district]) === k));
+  if (dMissing.length) console.warn("Districts without shapefile match:", dMissing);
+
+  const dKeyFn = p => norm(p[sc.district]), dLbl = p => p[sc.district];
+  drawMap(maps.dPmc, dFeats, dAggN, dKeyFn, dLbl, $("selDPmc").value, $("selDPmc").selectedOptions[0].text);
+  drawMap(maps.dRef, dFeats, dAggN, dKeyFn, dLbl, $("selDRef").value, $("selDRef").selectedOptions[0].text);
+
+  // UC district dropdown
+  const sel = $("selUcDistrict"), prev = sel.value;
+  const names = [...dAgg.keys()].sort();
+  sel.innerHTML = '<option value="">All selected districts</option>' + names.map(n => `<option>${n}</option>`).join("");
+  if (names.includes(prev)) sel.value = prev;
+  renderUC();
+}
+
+function renderUC(){
+  const c = CONFIG.csvCols, sc = CONFIG.shpCols;
+  const pick = $("selUcDistrict").value;
+  let rows = filteredRows();
+  if (pick) rows = rows.filter(r => r[c.district] === pick);
+
+  const uAgg = aggregate(rows, r => norm(r[c.district]) + "|" + norm(r[c.uc]));
+  const dset = new Set(rows.map(r => norm(r[c.district])));
+  const feats = S.ugeo.filter(f => dset.has(norm(f.properties[sc.district])));
+
+  const kf = p => norm(p[sc.district]) + "|" + norm(p[sc.uc]), lb = p => p[sc.uc];
+  drawMap(maps.uPmc, feats, uAgg, kf, lb, $("selUPmc").value, $("selUPmc").selectedOptions[0].text);
+  drawMap(maps.uRef, feats, uAgg, kf, lb, $("selURef").value, $("selURef").selectedOptions[0].text);
+}
+
+/* ===========================================================
+   TABS
+   =========================================================== */
+document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("active", p.id === "pane-" + b.dataset.tab));
+  setTimeout(() => Object.values(maps).forEach(m => {
+    m.map.invalidateSize();
+    if (m.bounds) m.map.fitBounds(m.bounds, { padding: [10, 10] });
+    m.toggle();
+  }), 60);
+}));
+
+/* ===========================================================
+   INIT
+   =========================================================== */
+(async function init(){
+  try {
+    const c = CONFIG.csvCols;
+
+    fillSelect("selDPmc", METRICS_PMC); fillSelect("selUPmc", METRICS_PMC);
+    fillSelect("selDRef", METRICS_REF); fillSelect("selURef", METRICS_REF);
+    maps.dPmc = createMap("mapDPmc", 0); maps.dRef = createMap("mapDRef", 0);
+    maps.uPmc = createMap("mapUPmc", CONFIG.ucLabelMinZoom); maps.uRef = createMap("mapURef", CONFIG.ucLabelMinZoom);
+
+    const [raw, dgeo, ugeo] = await Promise.all([
+      loadCSV(CONFIG.csv),
+      loadGeo(CONFIG.districtGeo),
+      loadGeo(CONFIG.ucGeo).catch(e => { console.warn("UC boundaries not loaded", e); showError("UC boundaries could not be loaded; UC maps will be empty."); return []; })
+    ]);
+    S.dgeo = dgeo; S.ugeo = ugeo;
+
+    S.rows = raw.map(r => ({
+      ...r,
+      pmcRep: +r[c.pmcRep] || 0, pmcCov: +r[c.pmcCov] || 0,
+      refRep: +r[c.refRep] || 0, refBrk: +r[c.refBrk] || 0
+    }));
+
+    S.allCampaigns = [...new Set(S.rows.map(r => r[c.campaign]))].filter(Boolean).sort();
+    S.allDistricts = [...new Set(S.rows.map(r => r[c.district]))].filter(Boolean).sort();
+    S.allCampaigns.forEach(x => S.campaigns.add(x));
+    S.allDistricts.forEach(x => S.districts.add(x));
+
+    buildMS($("msCampaign"), "Campaign", S.allCampaigns, S.campaigns, render);
+    buildMS($("msDistrict"), "District", S.allDistricts, S.districts, render);
+
+    ["selDPmc", "selDRef"].forEach(id => $(id).addEventListener("change", render));
+    ["selUPmc", "selURef", "selUcDistrict"].forEach(id => $(id).addEventListener("change", renderUC));
+
+    render();
+  } catch (err){
+    console.error(err);
+    showError("<b>Error:</b> " + err.message +
+      "<br>Make sure the data files exist and that you are opening the page through a web server " +
+      "(GitHub Pages or <code>python -m http.server</code>), not by double-clicking the file.");
+  }
+})();
+</script>
+</body>
+</html>
