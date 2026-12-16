@@ -9,7 +9,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/shpjs@4.0.4/dist/shp.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root{--navy:#0A1450;--bg:#F3F3F3;--border:#dde2e8;--text:#222}
@@ -89,6 +89,7 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
       <summary title="Export"><span class="side-icon" aria-hidden="true">⇩</span><span class="side-label">Export</span></summary>
       <div class="side-submenu">
         <button type="button" id="exportPptBtn" title="Export current Leftover report to PowerPoint" disabled>PowerPoint</button>
+        <button type="button" id="exportExcelBtn" title="Export current Leftover report to Excel" disabled>Excel</button>
       </div>
     </details>
   </nav>
@@ -115,6 +116,7 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
 const DATA_URL='https://docs.google.com/spreadsheets/d/e/2PACX-1vSWZJ_Cdf4_3Ckx-ej3r0y5fpSmZhps5rntujgak8RUHbhaeM5827QWczB5SChFVJ7aYdQnj-kiUHR8/pub?gid=0&single=true&output=csv';
 const UC_SHAPE='data/shp/ucs.zip';
 const DISTRICT_SHAPE='data/shp/districts.zip';
+let xlsxLoadPromise=null;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const num=v=>{v=parseFloat(String(v).replace(/,/g,''));return isNaN(v)?0:v};
@@ -145,6 +147,19 @@ function normStatus(s){
 }
 const secOf=r=>/boycott/i.test(r)?'boycott':/secur/i.test(r)?'security':'other';
 const decode=b=>{try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){return new TextDecoder('windows-1252').decode(b)}};
+function loadXlsx(){
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  if(!xlsxLoadPromise){
+    xlsxLoadPromise=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+      script.onload=()=>window.XLSX?resolve(window.XLSX):reject(new Error('Excel library loaded without its browser API.'));
+      script.onerror=()=>reject(new Error('Could not load the Excel library. Check your internet connection and try again.'));
+      document.head.appendChild(script);
+    }).catch(error=>{xlsxLoadPromise=null;throw error});
+  }
+  return xlsxLoadPromise;
+}
 async function loadShape(path){
   const result=await shp(new URL(path,location.href).href);
   return Array.isArray(result)?result[0]:result;
@@ -173,7 +188,7 @@ Promise.all([
   fill('#fc',all.map(r=>r.camp));fill('#fd',all.map(r=>r.dist));fill('#fs',all.map(r=>r.status));fill('#fr',all.map(r=>r.reason));
   ['fc','fd','fs','fr'].forEach(i=>$('#'+i).onchange=render);
   GJ=prep(ucBoundaries);
-  initMaps(districtBoundaries);$('#exportPptBtn').disabled=false;render();
+  initMaps(districtBoundaries);$('#exportPptBtn').disabled=false;$('#exportExcelBtn').disabled=false;render();
 }).catch(error=>{console.error('Could not load Leftover Dashboard data',error);$('#err').style.display='block';$('#err').innerHTML='Could not read the data file <b>'+esc(DATA_URL)+'</b>. Check that the published Google Sheet is available.';$('#cnt').textContent=''});
 
 function secHTML(s){const k=s.k;return `<section class="sec"><h3>${s.t}</h3>
@@ -292,10 +307,12 @@ function initMaps(districtBoundaries){
 
 $('#refreshBtn').addEventListener('click',()=>window.location.reload());
 $('#exportPptBtn').addEventListener('click',exportPowerPoint);
+$('#exportExcelBtn').addEventListener('click',exportExcel);
 
 async function exportPowerPoint(){
   const button=$('#exportPptBtn');
   button.disabled=true;
+  $('#exportExcelBtn').disabled=true;
   button.textContent='Preparing PPT...';
   try{
     if(typeof PptxGenJS==='undefined')throw new Error('PowerPoint export library is unavailable. Check your internet connection and try again.');
@@ -463,18 +480,36 @@ async function exportPowerPoint(){
     const presentation=zip.file('ppt/presentation.xml');
     if(!presentation)throw new Error('Generated presentation is missing its main XML part.');
     let presentationXml=await presentation.async('string');
-    // PowerPoint requires notesMasterIdLst before sldIdLst in the presentation part.
     const notesMaster=presentationXml.match(/<p:notesMasterIdLst\b[\s\S]*?<\/p:notesMasterIdLst>/);
     const slideMasters=presentationXml.match(/<p:sldMasterIdLst\b[\s\S]*?<\/p:sldMasterIdLst>/);
     if(!notesMaster||!slideMasters)throw new Error('Could not normalize the presentation structure.');
     presentationXml=presentationXml.replace(notesMaster[0],'');
     presentationXml=presentationXml.replace(slideMasters[0],slideMasters[0]+notesMaster[0]);
     zip.file('ppt/presentation.xml',presentationXml);
+
+    for(const slidePath of Object.keys(zip.files).filter(path=>/^ppt\/slides\/slide\d+\.xml$/.test(path))){
+      let slideXml=await zip.file(slidePath).async('string');
+      const ids=new Set();
+      let nextId=0;
+      slideXml=slideXml.replace(/(<p:cNvPr\b[^>]*\bid=")(\d+)(")/g,(match,prefix,value,suffix)=>{
+        let id=Number(value);
+        if(ids.has(id)){
+          do{id=++nextId}while(ids.has(id));
+        }
+        ids.add(id);
+        nextId=Math.max(nextId,id);
+        return prefix+id+suffix;
+      });
+      if([...slideXml.matchAll(/<p:cNvPr\b[^>]*\bid="\d+"/g)].length!==ids.size)throw new Error(`Could not normalize shape IDs in ${slidePath}.`);
+      zip.file(slidePath,slideXml);
+    }
+
     const contentTypes=zip.file('[Content_Types].xml');
     if(!contentTypes)throw new Error('Generated presentation is missing its content types.');
     let contentTypesXml=await contentTypes.async('string');
-    for(const match of [...contentTypesXml.matchAll(/<Override\s+PartName="(\/ppt\/slideMasters\/[^"]+)"[^>]*\/>/g)]){
-      if(!zip.file(match[1].slice(1)))contentTypesXml=contentTypesXml.replace(match[0],'');
+    for(const match of [...contentTypesXml.matchAll(/<Override\s+PartName="([^"]+)"[^>]*\/>/g)]){
+      const partPath=match[1].replace(/^\//,'');
+      if(partPath.startsWith('ppt/slideMasters/')&&!zip.file(partPath))contentTypesXml=contentTypesXml.replace(match[0],'');
     }
     zip.file('[Content_Types].xml',contentTypesXml);
     const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.presentationml.presentation'});
@@ -486,7 +521,71 @@ async function exportPowerPoint(){
     $('#err').textContent='Could not export PowerPoint: '+(error&&error.message?error.message:String(error));
   }finally{
     button.disabled=false;
-    button.textContent='Export PPT';
+    button.textContent='PowerPoint';
+    $('#exportExcelBtn').disabled=false;
+  }
+}
+
+async function exportExcel(){
+  const button=$('#exportExcelBtn');
+  button.disabled=true;
+  $('#exportPptBtn').disabled=true;
+  button.textContent='Preparing Excel...';
+  try{
+    const XLSX=await loadXlsx();
+    const summarize=rows=>({
+      reported:rows.length,
+      resolved:rows.filter(r=>r.status==='Resolved').length,
+      partial:rows.filter(r=>r.status==='Partially Resolved').length,
+      pending:rows.filter(r=>r.status==='Not Resolved').length,
+      target:rows.reduce((total,r)=>total+r.t,0),
+      covered:rows.reduce((total,r)=>total+r.c,0),
+      naRef:rows.reduce((total,r)=>total+r.na+r.rf,0),
+      leftover:rows.reduce((total,r)=>total+r.ms,0)
+    });
+    const sectionNames={boycott:'Boycott',security:'Security',other:'Other / HR'};
+    const summaryRows=[['Section','Reported','Resolved','Partially Resolved','Pending','Target','Covered','NA / Ref','Leftover']];
+    const groupedDistricts=new Map();
+    for(const section of SEC){
+      const rows=cur.filter(r=>r.sec===section.k),stats=summarize(rows);
+      summaryRows.push([sectionNames[section.k],stats.reported,stats.resolved,stats.partial,stats.pending,stats.target,stats.covered,stats.naRef,stats.leftover]);
+      for(const row of rows){
+        const key=section.k+'|'+row.dist;
+        if(!groupedDistricts.has(key))groupedDistricts.set(key,{section:sectionNames[section.k],district:row.dist,rows:[]});
+        groupedDistricts.get(key).rows.push(row);
+      }
+    }
+    const districtRows=[['Section','District','Reported','Resolved','Partially Resolved','Pending','Target','Covered','NA / Ref','Leftover']];
+    for(const group of [...groupedDistricts.values()].sort((a,b)=>a.section.localeCompare(b.section)||a.district.localeCompare(b.district))){
+      const stats=summarize(group.rows);
+      districtRows.push([group.section,group.district,stats.reported,stats.resolved,stats.partial,stats.pending,stats.target,stats.covered,stats.naRef,stats.leftover]);
+    }
+    const detailRows=[['Campaign','Section','District','Union Council','Reason Category','Reason Details','Status','Actions / Efforts','Target','Covered','NA / Ref','Leftover']];
+    for(const row of cur){
+      detailRows.push([row.camp,sectionNames[row.sec],row.dist,row.uc,row.reason,row.detail,row.status,row.act,row.t,row.c,row.na+row.rf,row.ms]);
+    }
+    const workbook=XLSX.utils.book_new();
+    const addSheet=(rows,name,widths)=>{
+      const sheet=XLSX.utils.aoa_to_sheet(rows);
+      sheet['!cols']=widths.map(wch=>({wch}));
+      XLSX.utils.book_append_sheet(workbook,sheet,name);
+    };
+    addSheet(summaryRows,'Summary',[20,13,13,20,13,14,14,13,14]);
+    addSheet(districtRows,'By District',[18,22,13,13,20,13,14,14,13,14]);
+    addSheet(detailRows,'Filtered Records',[20,17,22,24,24,42,20,42,14,14,13,14]);
+    const selectedCampaign=$('#fc').value;
+    const campaign=selectedCampaign||'All Campaigns';
+    const safeCampaign=campaign.replace(/[<>:"|?*]/g,'-').replace(/[\\/]/g,'-');
+    const timestamp=new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
+    XLSX.writeFile(workbook,`Intra-Campaign Leftover Status - ${safeCampaign} - ${timestamp}.xlsx`);
+  }catch(error){
+    console.error('Could not export Excel',error);
+    $('#err').style.display='block';
+    $('#err').textContent='Could not export Excel: '+(error&&error.message?error.message:String(error));
+  }finally{
+    button.disabled=false;
+    button.textContent='Excel';
+    $('#exportPptBtn').disabled=false;
   }
 }
 </script>
