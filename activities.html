@@ -65,7 +65,7 @@
 <main>
   <section id="activityFormCard" class="card" hidden>
     <h2>Add SBC Activity</h2>
-    <p class="hint">Activities and photos are saved in this browser. The Excel sheet lists photo filenames; previews remain on this page.</p>
+    <p class="hint">Activities and photos are saved in this browser. Activity photos are embedded in the exported Excel workbook.</p>
     <form id="activityForm">
       <div class="form-grid">
         <div>
@@ -115,7 +115,7 @@ const districtSelect = $("district");
 const photoInput = $("activityPhotos");
 const activityCards = $("activityCards");
 let photoUrls = [];
-let xlsxPromise = null;
+let excelJsPromise = null;
 let pptxPromise = null;
 
 function setStatus(message, isError){
@@ -231,23 +231,23 @@ async function renderActivities(){
   });
 }
 
-function loadXlsx(){
-  if (window.XLSX) return Promise.resolve(window.XLSX);
-  if (!xlsxPromise){
-    xlsxPromise = new Promise((resolve, reject) => {
+function loadExcelJS(){
+  if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  if (!excelJsPromise){
+    excelJsPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
-      script.onload = () => window.XLSX
-        ? resolve(window.XLSX)
+      script.src = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+      script.onload = () => window.ExcelJS
+        ? resolve(window.ExcelJS)
         : reject(new Error("Excel library loaded without its browser API."));
       script.onerror = () => reject(new Error("Could not load the Excel library."));
       document.head.appendChild(script);
     }).catch(error => {
-      xlsxPromise = null;
+      excelJsPromise = null;
       throw error;
     });
   }
-  return xlsxPromise;
+  return excelJsPromise;
 }
 
 function loadPptxGenJS(){
@@ -282,18 +282,66 @@ async function downloadActivitiesExcel(){
   try {
     const activities = await SBCActivities.getAll();
     if (!activities.length) throw new Error("There are no activities to export.");
-    const XLSX = await loadXlsx();
-    const rows = [
-      ["Date", "District", "SBC Activity Title", "Details", "Photo 1", "Photo 2"],
-      ...activities.map(activity => [
-        activity.date, activity.district, activity.title, activity.details,
-        activity.photos[0]?.name || "", activity.photos[1]?.name || ""
-      ])
+    const ExcelJS = await loadExcelJS();
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = "SBC Dashboard";
+    const worksheet = workbook.addWorksheet("Activities Dashboard");
+    worksheet.columns = [
+      { header: "Date", key: "date", width: 14 },
+      { header: "District", key: "district", width: 18 },
+      { header: "SBC Activity Title", key: "title", width: 30 },
+      { header: "Details", key: "details", width: 60 },
+      { header: "Photo 1", key: "photo1", width: 22 },
+      { header: "Photo 2", key: "photo2", width: 22 }
     ];
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), "Activities Dashboard");
+    worksheet.views = [{ state: "frozen", ySplit: 1 }];
+    worksheet.autoFilter = { from: "A1", to: "F1" };
+    worksheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+    worksheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F4E79" } };
+    worksheet.getRow(1).height = 24;
+
+    for (const activity of activities){
+      const photos = activity.photos || [];
+      const row = worksheet.addRow({
+        date: activity.date,
+        district: activity.district,
+        title: activity.title,
+        details: activity.details,
+        photo1: photos[0]?.name || "",
+        photo2: photos[1]?.name || ""
+      });
+      row.height = 72;
+      row.alignment = { vertical: "middle", wrapText: true };
+
+      for (let photoIndex = 0; photoIndex < Math.min(photos.length, 2); photoIndex++){
+        const photo = photos[photoIndex];
+        if (!photo.blob) continue;
+        const type = photo.type || photo.blob.type;
+        const extension = type === "image/png" ? "png" : type === "image/jpeg" ? "jpeg" : null;
+        if (!extension) throw new Error(`Unsupported photo format for ${photo.name || "an activity photo"}.`);
+        const dataUri = await blobToDataUri(photo.blob);
+        const base64 = dataUri.slice(dataUri.indexOf(",") + 1);
+        const imageId = workbook.addImage({ base64, extension });
+        const column = 4 + photoIndex;
+        worksheet.addImage(imageId, {
+          tl: { col: column, row: row.number - 1 },
+          br: { col: column + 1, row: row.number },
+          editAs: "oneCell"
+        });
+      }
+    }
+
     const fileName = `SBC_Activities_${exportTimestamp()}.xlsx`;
-    XLSX.writeFile(workbook, fileName);
+    const fileBuffer = await workbook.xlsx.writeBuffer();
+    const fileBlob = new Blob([fileBuffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    });
+    const downloadUrl = URL.createObjectURL(fileBlob);
+    const downloadLink = document.createElement("a");
+    downloadLink.href = downloadUrl;
+    downloadLink.download = fileName;
+    downloadLink.click();
+    setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
     setPageStatus(`Downloaded ${fileName}`, false);
   } catch (error){
     console.error("Activities Excel export failed", error);
