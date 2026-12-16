@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Activities Dashboard | SBC Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/shpjs@4.0.4/dist/shp.min.js"></script>
+<style>
+  :root{--bg:#f4f6f9;--card:#fff;--text:#1f2933;--muted:#6b7785;--border:#dde2e8;--primary:#1f4e79}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  header{background:var(--primary);color:#fff;padding:16px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+  .header-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+  header h1{margin:0;font-size:1.4rem}
+  header p{margin:3px 0 0;font-size:.86rem;opacity:.88}
+  main{max-width:1200px;margin:20px auto;padding:0 20px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:18px;margin-bottom:18px}
+  .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  label{display:block;font-size:.88rem;font-weight:600;margin-bottom:5px}
+  input,select,textarea{width:100%;font:inherit;padding:9px 10px;border:1px solid #cbd3dc;border-radius:6px;background:#fff;color:var(--text)}
+  textarea{min-height:110px;resize:vertical}
+  .wide{grid-column:1/-1}
+  .hint{font-size:.8rem;color:var(--muted);margin:5px 0 0}
+  .actions{display:flex;align-items:center;gap:12px;margin-top:14px}
+  button,.back-link{font:inherit;font-weight:600;padding:9px 14px;border:0;border-radius:6px;background:var(--primary);color:#fff;cursor:pointer;text-decoration:none}
+  .header-actions button,.back-link{background:#fff;color:var(--primary)}
+  button:disabled{opacity:.65;cursor:wait}
+  .status{font-size:.88rem;color:var(--muted)}
+  .header-actions .status{color:#fff}
+  .error{color:#8a1c1c}
+  .activity-grid{display:grid;gap:20px}
+  .activity-card{overflow:hidden;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 3px 14px rgba(31,41,51,.07)}
+  .activity-head{padding:20px 24px 16px}
+  .activity-meta{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .district-tag{display:inline-block;padding:6px 11px;border-radius:999px;background:#e8f0f7;color:var(--primary);font-size:.82rem;font-weight:700;letter-spacing:.03em}
+  .activity-date{color:var(--muted);font-size:.9rem;font-weight:600}
+  .activity-title{margin:12px 0 0;font-size:1.45rem;line-height:1.3}
+  .activity-gallery{display:grid;gap:12px;padding:0 20px}
+  .activity-gallery.single{grid-template-columns:1fr}
+  .activity-gallery.double{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .activity-gallery img{display:block;width:100%;height:clamp(280px,42vw,560px);object-fit:contain;background:#f0f3f6;border:1px solid var(--border);border-radius:8px}
+  .activity-gallery.double img{height:clamp(260px,34vw,440px)}
+  .activity-details{padding:18px 24px 20px;font-size:1rem;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+  .activity-footer{display:flex;justify-content:flex-end;padding:0 24px 20px}
+  .empty-state{padding:36px 20px;text-align:center;color:var(--muted);background:#f8fafc;border:1px dashed #cbd3dc;border-radius:8px}
+  .delete-btn{background:#a62d2d;padding:6px 9px;font-size:.82rem}
+  @media(max-width:700px){header{align-items:flex-start;flex-direction:column}.header-actions{justify-content:flex-start}.form-grid{grid-template-columns:1fr}.wide{grid-column:auto}.actions{align-items:flex-start;flex-direction:column}.activity-head{padding:16px}.activity-title{font-size:1.2rem}.activity-gallery{padding:0 12px}.activity-gallery.double{grid-template-columns:1fr}.activity-gallery img,.activity-gallery.double img{height:clamp(240px,70vw,430px)}.activity-details{padding:15px 16px}.activity-footer{padding:0 16px 16px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Activities Dashboard</h1>
+    <p>Record SBC activities and review saved entries</p>
+  </div>
+  <div class="header-actions">
+    <button id="toggleActivityForm" type="button">Add Activity</button>
+    <button id="downloadActivitiesPptx" type="button" disabled>Download Activities PowerPoint</button>
+    <button id="downloadActivitiesExcel" type="button" disabled>Download Activities Excel</button>
+    <span id="pageStatus" class="status" role="status" aria-live="polite"></span>
+    <a class="back-link" href="index.html">Back to SBC Dashboard</a>
+  </div>
+</header>
+
+<main>
+  <section id="activityFormCard" class="card" hidden>
+    <h2>Add SBC Activity</h2>
+    <p class="hint">Activities and photos are saved in this browser. The Excel sheet lists photo filenames; previews remain on this page.</p>
+    <form id="activityForm">
+      <div class="form-grid">
+        <div>
+          <label for="district">District</label>
+          <select id="district" name="district" required>
+            <option value="">Loading districts...</option>
+          </select>
+        </div>
+        <div>
+          <label for="activityDate">Date</label>
+          <input id="activityDate" name="date" type="date" required>
+        </div>
+        <div class="wide">
+          <label for="activityTitle">SBC activity title</label>
+          <input id="activityTitle" name="title" type="text" maxlength="160" required>
+        </div>
+        <div class="wide">
+          <label for="activityDetails">Details</label>
+          <textarea id="activityDetails" name="details" required></textarea>
+        </div>
+        <div class="wide">
+          <label for="activityPhotos">Photos</label>
+          <input id="activityPhotos" name="photos" type="file" accept="image/jpeg,image/png" multiple required>
+          <p class="hint">Select 1 or 2 JPEG or PNG photos.</p>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="saveActivity" type="submit">Save Activity</button>
+        <button id="cancelActivity" type="button">Cancel</button>
+        <span id="formStatus" class="status" role="status" aria-live="polite"></span>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Saved Activities <span id="activityCount" class="hint"></span></h2>
+    <div id="activityCards" class="activity-grid"></div>
+  </section>
+</main>
+
+<script src="activities-store.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const form = $("activityForm");
+const formCard = $("activityFormCard");
+const districtSelect = $("district");
+const photoInput = $("activityPhotos");
+const activityCards = $("activityCards");
+let photoUrls = [];
+let xlsxPromise = null;
+let pptxPromise = null;
+
+function setStatus(message, isError){
+  const status = $("formStatus");
+  status.textContent = message;
+  status.classList.toggle("error", Boolean(isError));
+}
+
+function setPageStatus(message, isError){
+  const status = $("pageStatus");
+  status.textContent = message;
+  status.classList.toggle("error", Boolean(isError));
+}
+
+function setFormVisible(visible){
+  formCard.hidden = !visible;
+  $("toggleActivityForm").textContent = visible ? "Close Form" : "Add Activity";
+  if (visible) formCard.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function loadDistricts(){
+  const path = new URL("data/shp/districts.zip", location.href).href;
+  let geoJson = await shp(path);
+  if (Array.isArray(geoJson)) geoJson = geoJson[0];
+  const names = [...new Set(geoJson.features
+    .map(feature => String(feature.properties.WHO_DIST_N || "").trim())
+    .filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  districtSelect.replaceChildren(new Option("Select a district", ""));
+  names.forEach(name => districtSelect.add(new Option(name, name)));
+}
+
+async function renderActivities(){
+  photoUrls.forEach(url => URL.revokeObjectURL(url));
+  photoUrls = [];
+  const activities = await SBCActivities.getAll();
+  activities.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  $("activityCount").textContent = `(${activities.length})`;
+  $("downloadActivitiesPptx").disabled = !activities.length;
+  $("downloadActivitiesExcel").disabled = !activities.length;
+  activityCards.replaceChildren();
+
+  if (!activities.length){
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent = "No activities saved yet.";
+    activityCards.appendChild(empty);
+    return;
+  }
+
+  activities.forEach(activity => {
+    const card = document.createElement("article");
+    card.className = "activity-card";
+    const heading = document.createElement("div");
+    heading.className = "activity-head";
+    const metadata = document.createElement("div");
+    metadata.className = "activity-meta";
+    const district = document.createElement("span");
+    district.className = "district-tag";
+    district.textContent = activity.district;
+    const date = document.createElement("time");
+    date.className = "activity-date";
+    date.dateTime = activity.date;
+    date.textContent = activity.date;
+    metadata.append(district, date);
+    const title = document.createElement("h3");
+    title.className = "activity-title";
+    title.textContent = activity.title;
+    heading.append(metadata, title);
+    card.appendChild(heading);
+
+    const photos = (activity.photos || []).filter(photo => photo.blob);
+    if (photos.length){
+      const gallery = document.createElement("div");
+      gallery.className = `activity-gallery ${photos.length === 1 ? "single" : "double"}`;
+      photos.forEach(photo => {
+      if (!photo.blob) return;
+      const image = document.createElement("img");
+      const url = URL.createObjectURL(photo.blob);
+      photoUrls.push(url);
+      image.src = url;
+      image.alt = photo.name;
+      image.title = photo.name;
+        gallery.appendChild(image);
+      });
+      card.appendChild(gallery);
+    }
+
+    const details = document.createElement("div");
+    details.className = "activity-details";
+    details.textContent = activity.details;
+    card.appendChild(details);
+
+    const footer = document.createElement("div");
+    footer.className = "activity-footer";
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "delete-btn";
+    removeButton.textContent = "Delete";
+    removeButton.addEventListener("click", async () => {
+      if (!confirm(`Delete activity "${activity.title}"?`)) return;
+      try {
+        await SBCActivities.remove(activity.id);
+        await renderActivities();
+        setPageStatus("Activity deleted.", false);
+      } catch (error){
+        console.error("Could not delete activity", error);
+        setPageStatus(`Could not delete activity: ${error.message}`, true);
+      }
+    });
+    footer.appendChild(removeButton);
+    card.appendChild(footer);
+    activityCards.appendChild(card);
+  });
+}
+
+function loadXlsx(){
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (!xlsxPromise){
+    xlsxPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+      script.onload = () => window.XLSX
+        ? resolve(window.XLSX)
+        : reject(new Error("Excel library loaded without its browser API."));
+      script.onerror = () => reject(new Error("Could not load the Excel library."));
+      document.head.appendChild(script);
+    }).catch(error => {
+      xlsxPromise = null;
+      throw error;
+    });
+  }
+  return xlsxPromise;
+}
+
+function loadPptxGenJS(){
+  if (window.PptxGenJS || window.pptxgen) return Promise.resolve(window.PptxGenJS || window.pptxgen);
+  if (!pptxPromise){
+    pptxPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js";
+      script.onload = () => {
+        const library = window.PptxGenJS || window.pptxgen;
+        if (library) resolve(library);
+        else reject(new Error("PowerPoint library loaded without its browser API."));
+      };
+      script.onerror = () => reject(new Error("Could not load the PowerPoint library."));
+      document.head.appendChild(script);
+    }).catch(error => {
+      pptxPromise = null;
+      throw error;
+    });
+  }
+  return pptxPromise;
+}
+
+function exportTimestamp(){
+  return new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+}
+
+async function downloadActivitiesExcel(){
+  const button = $("downloadActivitiesExcel");
+  button.disabled = true;
+  setPageStatus("Preparing Activities Excel...", false);
+  try {
+    const activities = await SBCActivities.getAll();
+    if (!activities.length) throw new Error("There are no activities to export.");
+    const XLSX = await loadXlsx();
+    const rows = [
+      ["Date", "District", "SBC Activity Title", "Details", "Photo 1", "Photo 2"],
+      ...activities.map(activity => [
+        activity.date, activity.district, activity.title, activity.details,
+        activity.photos[0]?.name || "", activity.photos[1]?.name || ""
+      ])
+    ];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), "Activities Dashboard");
+    const fileName = `SBC_Activities_${exportTimestamp()}.xlsx`;
+    XLSX.writeFile(workbook, fileName);
+    setPageStatus(`Downloaded ${fileName}`, false);
+  } catch (error){
+    console.error("Activities Excel export failed", error);
+    setPageStatus(`Excel export failed: ${error.message}`, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function blobToDataUri(blob){
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === "string"
+      ? resolve(reader.result)
+      : reject(new Error("Could not read an activity photo."));
+    reader.onerror = () => reject(new Error(`Could not read an activity photo: ${reader.error?.message || "unknown error"}`));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function getImageDimensions(source){
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
+    image.onerror = () => reject(new Error("Could not decode an activity photo for PowerPoint."));
+    image.src = source;
+  });
+}
+
+function containImage(image, box){
+  const scale = Math.min(box.w / image.width, box.h / image.height);
+  const width = image.width * scale, height = image.height * scale;
+  return { x: box.x + (box.w - width) / 2, y: box.y + (box.h - height) / 2, w: width, h: height };
+}
+
+async function downloadActivitiesPowerPoint(){
+  const button = $("downloadActivitiesPptx");
+  button.disabled = true;
+  setPageStatus("Preparing Activities PowerPoint...", false);
+  try {
+    const activities = await SBCActivities.getAll();
+    if (!activities.length) throw new Error("There are no activities to export.");
+    activities.sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+    const PptxGenJS = await loadPptxGenJS();
+    const pptx = new PptxGenJS();
+    pptx.layout = "LAYOUT_WIDE";
+    pptx.author = "SBC Dashboard";
+    pptx.subject = "SBC activities";
+    pptx.title = "SBC Activities";
+    pptx.theme = { headFontFace: "Aptos Display", bodyFontFace: "Aptos", lang: "en-US" };
+
+    for (let index = 0; index < activities.length; index++){
+      const activity = activities[index];
+      const slide = pptx.addSlide();
+      slide.background = { color: "F4F6F9" };
+      slide.addShape(pptx.ShapeType.rect, {
+        x: 0, y: 0, w: 13.333, h: 1.02,
+        fill: { color: "1F4E79" }, line: { color: "1F4E79" }
+      });
+      slide.addText(activity.title, {
+        x: 0.58, y: 0.14, w: 12.15, h: 0.39,
+        fontFace: "Aptos Display", fontSize: 22, bold: true, color: "FFFFFF", margin: 0, fit: "shrink"
+      });
+      slide.addText(`${activity.district} | ${activity.date}`, {
+        x: 0.6, y: 0.62, w: 12.1, h: 0.2,
+        fontFace: "Aptos", fontSize: 10, color: "E8EEF5", margin: 0
+      });
+      slide.addShape(pptx.ShapeType.rect, {
+        x: 0.62, y: 1.22, w: 12.1, h: 1.08,
+        fill: { color: "FFFFFF" }, line: { color: "DDE2E8", width: 1 }
+      });
+      slide.addText(activity.details, {
+        x: 0.82, y: 1.36, w: 11.7, h: 0.8,
+        fontFace: "Aptos", fontSize: 10, color: "334155", margin: 0,
+        valign: "mid", fit: "shrink"
+      });
+
+      const photos = (activity.photos || []).filter(photo => photo.blob).slice(0, 2);
+      const photoY = 2.52, photoH = 4.38, gap = 0.24;
+      const photoW = photos.length === 2 ? (12.1 - gap) / 2 : 12.1;
+      for (let photoIndex = 0; photoIndex < photos.length; photoIndex++){
+        const photo = photos[photoIndex];
+        const box = { x: 0.62 + photoIndex * (photoW + gap), y: photoY, w: photoW, h: photoH };
+        slide.addShape(pptx.ShapeType.rect, {
+          ...box, fill: { color: "FFFFFF" }, line: { color: "DDE2E8", width: 1 }
+        });
+        const data = await blobToDataUri(photo.blob);
+        const dimensions = await getImageDimensions(data);
+        slide.addImage({ data, ...containImage(dimensions, { ...box, x: box.x + 0.08, y: box.y + 0.08, w: box.w - 0.16, h: box.h - 0.16 }) });
+      }
+      if (!photos.length){
+        slide.addText("No photo attached", {
+          x: 0.62, y: 4.3, w: 12.1, h: 0.3,
+          fontFace: "Aptos", fontSize: 12, color: "6B7785", align: "center", margin: 0
+        });
+      }
+      slide.addText(`${index + 1} / ${activities.length}`, {
+        x: 12.05, y: 7.13, w: 0.65, h: 0.16,
+        fontFace: "Aptos", fontSize: 7, color: "6B7785", align: "right", margin: 0
+      });
+    }
+
+    const fileName = `SBC_Activities_${exportTimestamp()}.pptx`;
+    await pptx.writeFile({ fileName });
+    setPageStatus(`Downloaded ${fileName}`, false);
+  } catch (error){
+    console.error("Activities PowerPoint export failed", error);
+    setPageStatus(`PowerPoint export failed: ${error.message}`, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  const files = [...photoInput.files];
+  if (files.length < 1 || files.length > 2){
+    setStatus("Select 1 or 2 photos.", true);
+    return;
+  }
+  if (files.some(file => !["image/jpeg", "image/png"].includes(file.type))){
+    setStatus("Only JPEG or PNG photos can be uploaded.", true);
+    return;
+  }
+
+  const button = $("saveActivity");
+  button.disabled = true;
+  setStatus("Saving activity...", false);
+  try {
+    const activity = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      district: districtSelect.value,
+      date: $("activityDate").value,
+      title: $("activityTitle").value.trim(),
+      details: $("activityDetails").value.trim(),
+      photos: files.map(file => ({ name: file.name, type: file.type, blob: file })),
+      createdAt: new Date().toISOString()
+    };
+    await SBCActivities.save(activity);
+    form.reset();
+    await renderActivities();
+    setFormVisible(false);
+    setStatus("", false);
+    setPageStatus("Activity saved.", false);
+  } catch (error){
+    console.error("Could not save activity", error);
+    setStatus(`Could not save activity: ${error.message}`, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("toggleActivityForm").addEventListener("click", () => {
+  const visible = formCard.hidden;
+  setFormVisible(visible);
+  if (!visible) setStatus("", false);
+});
+$("cancelActivity").addEventListener("click", () => {
+  form.reset();
+  setStatus("", false);
+  setFormVisible(false);
+});
+$("downloadActivitiesExcel").addEventListener("click", downloadActivitiesExcel);
+$("downloadActivitiesPptx").addEventListener("click", downloadActivitiesPowerPoint);
+
+(async function init(){
+  try {
+    await loadDistricts();
+    await renderActivities();
+  } catch (error){
+    console.error("Activities page could not load", error);
+    districtSelect.replaceChildren(new Option("Districts unavailable", ""));
+    setStatus(`Could not load Activities Dashboard: ${error.message}`, true);
+  }
+})();
+</script>
+</body>
+</html>
