@@ -137,8 +137,8 @@
   <section class="kpis">
     <div class="kpi red"><div class="l"># of PMCs</div><div class="v" id="kPmc">–</div><div class="s">&nbsp;</div></div>
     <div class="kpi green"><div class="l">PMCs Covered</div><div class="v" id="kCov">–</div><div class="s" id="kCovP">&nbsp;</div></div>
-    <div class="kpi orange"><div class="l">Refusal Clusters Reported</div><div class="v" id="kRef">–</div><div class="s">&nbsp;</div></div>
-    <div class="kpi blue"><div class="l">Refusal Clusters Covered</div><div class="v" id="kBrk">–</div><div class="s" id="kBrkP">&nbsp;</div></div>
+    <div class="kpi orange"><div class="l">Refusal Clusters Reported</div><div class="v" id="kRef">–</div><div class="s" id="kRefChildren">&nbsp;</div></div>
+    <div class="kpi blue"><div class="l">Refusal Clusters Covered</div><div class="v" id="kBrk">–</div><div class="s" id="kBrkChildren">&nbsp;</div><div class="s" id="kBrkP">&nbsp;</div></div>
   </section>
 
   <div class="tabs">
@@ -200,13 +200,14 @@
    CONFIG  –  edit file paths / column names here
    =========================================================== */
 const CONFIG = {
-  csv: "data/campaign_data.csv?v=3",
+  csv: "data/campaign_data.csv?v=4",
   districtGeo: "data/shp/districts.zip",
   ucGeo: "data/shp/ucs.zip",
   csvCols: {
     campaign: "campaign", district: "district", uc: "uc",
     pmcRep: "pmc_reported", pmcCov: "pmc_covered",
-    refRep: "refusal_clusters_reported", refBrk: "refusal_clusters_covered"
+    refRep: "refusal_clusters_reported", refBrk: "refusal_clusters_covered",
+    refChildren: "reported_children", refChildrenCov: "covered_children"
   },
   shpCols: { district: "WHO_DIST_N", ucDistrict: "District", uc: "UC" },
   ucLabelMinZoom: 10                              // UC labels appear at this zoom
@@ -219,7 +220,7 @@ const $ = id => document.getElementById(id);
 const norm = s => String(s ?? "").trim().toUpperCase().replace(/\s+/g, " ");
 const fmt = n => Number(n).toLocaleString();
 const pct = (a, b) => b > 0 ? Math.round(a / b * 1000) / 10 : 0;
-const zero = () => ({ pmcRep: 0, pmcCov: 0, refRep: 0, refBrk: 0, pmcPct: 0, refPct: 0 });
+const zero = () => ({ pmcRep: 0, pmcCov: 0, refRep: 0, refBrk: 0, refChildren: 0, refChildrenCov: 0, pmcPct: 0, refPct: 0 });
 
 const METRICS_PMC = { "PMCs reported": "pmcRep", "PMCs covered": "pmcCov", "PMC coverage %": "pmcPct" };
 const METRICS_REF = { "Refusal clusters reported": "refRep", "Refusal clusters covered": "refBrk", "Refusal clusters covered %": "refPct" };
@@ -999,11 +1000,19 @@ function render(){
   const rows = filteredRows();
 
   // scorecards
-  const t = rows.reduce((a, r) => { a.pmcRep += r.pmcRep; a.pmcCov += r.pmcCov; a.refRep += r.refRep; a.refBrk += r.refBrk; return a; }, zero());
+  const t = rows.reduce((a, r) => {
+    a.pmcRep += r.pmcRep; a.pmcCov += r.pmcCov;
+    a.refRep += r.refRep; a.refBrk += r.refBrk;
+    a.refChildren += r.refChildren; a.refChildrenCov += r.refChildrenCov;
+    return a;
+  }, zero());
   $("kPmc").textContent = fmt(t.pmcRep);
   $("kCov").textContent = fmt(t.pmcCov);   $("kCovP").textContent = pct(t.pmcCov, t.pmcRep) + "% of PMCs";
   $("kRef").textContent = fmt(t.refRep);
-  $("kBrk").textContent = fmt(t.refBrk);   $("kBrkP").textContent = pct(t.refBrk, t.refRep) + "% of clusters";
+  $("kRefChildren").textContent = `# of children: ${fmt(t.refChildren)}`;
+  $("kBrk").textContent = fmt(t.refBrk);
+  $("kBrkChildren").textContent = `Children covered: ${fmt(t.refChildrenCov)}`;
+  $("kBrkP").textContent = pct(t.refBrk, t.refRep) + "% of clusters";
 
   // charts
   const dAgg = aggregate(rows, r => r[c.district]);
@@ -1085,7 +1094,8 @@ document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () =>
     S.rows = raw.map(r => ({
       ...r,
       pmcRep: +r[c.pmcRep] || 0, pmcCov: +r[c.pmcCov] || 0,
-      refRep: +r[c.refRep] || 0, refBrk: +r[c.refBrk] || 0
+      refRep: +r[c.refRep] || 0, refBrk: +r[c.refBrk] || 0,
+      refChildren: +r[c.refChildren] || 0, refChildrenCov: +r[c.refChildrenCov] || 0
     }));
 
     S.allCampaigns = [...new Set(S.rows.map(r => r[c.campaign]))].filter(Boolean).sort();
