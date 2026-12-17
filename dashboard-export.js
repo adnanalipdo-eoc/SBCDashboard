@@ -232,27 +232,6 @@
     };
   }
 
-  async function readActivities(){
-    if(!window.indexedDB)throw new Error("Activity storage is not available in this browser.");
-    return new Promise((resolve,reject)=>{
-      let request;
-      try{request=window.indexedDB.open("sbc-dashboard",1)}
-      catch(error){reject(new Error(`Could not open saved activities: ${error.message}`));return}
-      request.onupgradeneeded=()=>{
-        if(!request.result.objectStoreNames.contains("activities"))request.result.createObjectStore("activities",{keyPath:"id"});
-      };
-      request.onerror=()=>reject(new Error(`Could not open saved activities: ${request.error?.message||"unknown error"}`));
-      request.onsuccess=()=>{
-        const database=request.result;
-        if(!database.objectStoreNames.contains("activities")){database.close();resolve([]);return}
-        const transaction=database.transaction("activities","readonly"),storeRequest=transaction.objectStore("activities").getAll();
-        storeRequest.onsuccess=()=>{database.close();resolve(storeRequest.result||[])};
-        storeRequest.onerror=()=>{database.close();reject(new Error(`Could not read saved activities: ${storeRequest.error?.message||"unknown error"}`))};
-        transaction.onerror=()=>{database.close();reject(new Error(`Could not read saved activities: ${transaction.error?.message||"unknown error"}`))};
-      };
-    });
-  }
-
   async function loadDataForScope(scope,format){
     const needsPapa=scope==="all"||["dashboard","leftover","influencer"].includes(scope);
     const needsXlsx=scope==="all"||scope==="southKp"||format==="xlsx";
@@ -266,7 +245,6 @@
         const csv=await parseCsv(dashboardUrl,"PMC and Refusal Clusters");
         return {dashboard:readDashboard(csv.data)};
       },
-      activities:async()=>({activities:await readActivities()}),
       leftover:async()=>{
         const csv=await parseCsv(SOURCES.leftover,"Leftover");
         return {leftover:readLeftover(csv.data,csv.meta.fields)};
@@ -289,15 +267,14 @@
     slide.addShape(pptx.ShapeType.rect,{x:4.15,y:0,w:.11,h:7.5,fill:{color:COLORS.teal},line:{color:COLORS.teal}});
     slide.addText("SBC DASHBOARD",{x:.62,y:.7,w:3.1,h:.28,fontFace:"Aptos",fontSize:13,bold:true,color:"BFD7EE",charSpacing:1,margin:0});
     slide.addText("All-pages\nanalysis report",{x:.62,y:1.55,w:3.15,h:1.45,fontFace:"Aptos Display",fontSize:29,bold:true,color:"FFFFFF",margin:0,breakLine:false,fit:"shrink"});
-    slide.addText("PMC and refusal clusters · Leftover · SKP UC categorization · Influencer Orientation · Activities",{x:.65,y:3.35,w:3.0,h:.85,fontFace:"Aptos",fontSize:11,color:"E8EEF5",margin:0,breakLine:false,fit:"shrink"});
+    slide.addText("PMC and refusal clusters · Leftover · SKP UC categorization · Influencer Orientation",{x:.65,y:3.35,w:3.0,h:.85,fontFace:"Aptos",fontSize:11,color:"E8EEF5",margin:0,breakLine:false,fit:"shrink"});
     slide.addShape(pptx.ShapeType.line,{x:.65,y:4.45,w:2.55,h:0,line:{color:"73B9B0",width:2}});
     slide.addText(`Prepared ${new Date().toLocaleDateString()}`,{x:.65,y:4.68,w:2.7,h:.22,fontFace:"Aptos",fontSize:10,color:"E8EEF5",margin:0});
     const cards=[
       {label:"PMC / CLUSTER ROWS",value:display(data.dashboard.rows.length),color:COLORS.blue},
       {label:"LEFTOVER CASES",value:display(data.leftover.rows.length),color:COLORS.orange},
       {label:"SOUTH KP UCs",value:display(data.skp.rows.length),color:COLORS.green},
-      {label:"INFLUENCERS",value:display(data.influencer.rows.length),color:COLORS.purple},
-      {label:"SAVED ACTIVITIES",value:display(data.activities.length),color:COLORS.teal}
+      {label:"INFLUENCERS",value:display(data.influencer.rows.length),color:COLORS.purple}
     ];
     cards.forEach((card,index)=>{
       const y=.82+index*1.12;
@@ -307,7 +284,7 @@
       slide.addText(card.value,{x:10.15,y:y+.13,w:2.0,h:.34,fontFace:"Aptos Display",fontSize:19,bold:true,color:"1F2933",align:"right",margin:0});
     });
     slide.addText("Charts in this presentation are native PowerPoint charts and can be edited.",{x:5.05,y:6.75,w:7.4,h:.24,fontFace:"Aptos",fontSize:9,color:COLORS.muted,margin:0});
-    addFooter(slide,`Source data refreshed at export time. Activities are read from this site's saved activity records. Total pages: ${total}.`);
+    addFooter(slide,`Source data refreshed at export time. Total pages: ${total}.`);
   }
 
   function addDashboardSlides(pptx,data,total,page){
@@ -369,39 +346,6 @@
     addFooter(slide,`Campaign category values are summarized from ${display(skp.rows.length)} union council rows. Charts remain editable.`);
   }
 
-  function addActivitiesSlide(pptx,data,total,page){
-    const slide=pptx.addSlide(),activities=data.activities;
-    const districtCounts=new Map(),monthCounts=new Map();
-    activities.forEach(activity=>{
-      const district=String(activity.district||"Not stated").trim();
-      districtCounts.set(district,(districtCounts.get(district)||0)+1);
-      const date=String(activity.date||"");
-      const month=/^\d{4}-\d{2}/.test(date)?date.slice(0,7):"Undated";
-      monthCounts.set(month,(monthCounts.get(month)||0)+1);
-    });
-    const districts=[...districtCounts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12).reverse();
-    const months=[...monthCounts.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
-    addHeader(slide,pptx,"Activities","Saved activity records by district and month",page,total);
-    addKpis(slide,pptx,[
-      {label:"SAVED ACTIVITIES",value:display(activities.length),color:COLORS.navy},
-      {label:"DISTRICTS",value:display(districtCounts.size),color:COLORS.blue},
-      {label:"ACTIVE MONTHS",value:display(monthCounts.size),color:COLORS.teal},
-      {label:"WITH PHOTOS",value:display(activities.filter(item=>(item.photos||[]).some(photo=>photo.blob)).length),color:COLORS.purple}
-    ]);
-    if(activities.length){
-      addEditableChart(slide,pptx,pptx.ChartType.bar,"Activities by district",districts.map(item=>item[0]),[
-        {name:"Activities",values:districts.map(item=>item[1]),color:COLORS.teal}
-      ],{x:.55,y:2.05,w:6.0,h:4.78},{horizontal:true});
-      addEditableChart(slide,pptx,pptx.ChartType.line,"Activities over time",months.map(item=>item[0]),[
-        {name:"Activities",values:months.map(item=>item[1]),color:COLORS.blue}
-      ],{x:6.82,y:2.05,w:5.96,h:4.78},{});
-    }else{
-      slide.addShape(pptx.ShapeType.rect,{x:.55,y:2.05,w:12.23,h:4.78,fill:{color:"FFFFFF"},line:{color:COLORS.border,width:1}});
-      slide.addText("No activities are currently saved for this website origin.",{x:1.1,y:4.12,w:11.1,h:.35,fontFace:"Aptos",fontSize:16,color:COLORS.muted,align:"center",margin:0});
-    }
-    addFooter(slide,"Activity counts use the records stored by the Activities page in this browser / website.");
-  }
-
   function addInfluencerSlides(pptx,data,total,page){
     const slide=pptx.addSlide(),influencer=data.influencer,last=influencer.campaigns.length-1;
     const oriented=influencer.oriented[last]||0;
@@ -438,7 +382,6 @@
   const SCOPE_NAMES={
     all:"All Pages",
     dashboard:"PMC and Refusal Clusters",
-    activities:"Activities",
     leftover:"Leftover",
     southKp:"SKP UC Categorization",
     influencer:"Influencer Orientation"
@@ -452,18 +395,16 @@
     pptx.subject=`Editable analysis for ${SCOPE_NAMES[scope]}`;
     pptx.title=`SBC Dashboard — ${SCOPE_NAMES[scope]}`;
     pptx.theme={headFontFace:"Aptos Display",bodyFontFace:"Aptos",lang:"en-US"};
-    const total=scope==="all"?7:scope==="influencer"?2:1;
+    const total=scope==="all"?6:scope==="influencer"?2:1;
     if(scope==="all"){
       addCover(pptx,data,total);
       addDashboardSlides(pptx,data,total,2);
       addLeftoverSlide(pptx,data,total,3);
       addSouthKpSlide(pptx,data,total,4);
-      addActivitiesSlide(pptx,data,total,5);
-      addInfluencerSlides(pptx,data,total,6);
+      addInfluencerSlides(pptx,data,total,5);
     }else if(scope==="dashboard")addDashboardSlides(pptx,data,total,1);
     else if(scope==="leftover")addLeftoverSlide(pptx,data,total,1);
     else if(scope==="southKp")addSouthKpSlide(pptx,data,total,1);
-    else if(scope==="activities")addActivitiesSlide(pptx,data,total,1);
     else if(scope==="influencer")addInfluencerSlides(pptx,data,total,1);
     const timestamp=new Date().toISOString().replace(/[-:T]/g,"").slice(0,14);
     const suffix=scope==="all"?"All_Pages":scope.replace(/([a-z])([A-Z])/g,"$1_$2");
@@ -489,25 +430,6 @@
       "Refusal clusters reported":number(row.refusal_clusters_reported),
       "Refusal clusters covered":number(row.refusal_clusters_covered),
       "Children reported":number(row.reported_children),"Children covered":number(row.covered_children)
-    })));
-  }
-
-  function addActivitiesExcel(XLSX,workbook,data){
-    const districts=new Map(),months=new Map();
-    data.activities.forEach(activity=>{
-      const district=String(activity.district||"Not stated").trim();
-      const date=String(activity.date||"");
-      const month=/^\d{4}-\d{2}/.test(date)?date.slice(0,7):"Undated";
-      districts.set(district,(districts.get(district)||0)+1);
-      months.set(month,(months.get(month)||0)+1);
-    });
-    appendJsonSheet(XLSX,workbook,"Activity Summary",[
-      ...[...districts.entries()].map(([district,count])=>({Breakdown:"District",Name:district,Activities:count})),
-      ...[...months.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([month,count])=>({Breakdown:"Month",Name:month,Activities:count}))
-    ]);
-    appendJsonSheet(XLSX,workbook,"Activities",data.activities.map(activity=>({
-      Date:activity.date,District:activity.district,Title:activity.title,Details:activity.details,
-      "Photo count":(activity.photos||[]).length
     })));
   }
 
@@ -564,7 +486,6 @@
     const workbook=XLSX.utils.book_new();
     const builders={
       dashboard:()=>addDashboardExcel(XLSX,workbook,data),
-      activities:()=>addActivitiesExcel(XLSX,workbook,data),
       leftover:()=>addLeftoverExcel(XLSX,workbook,data),
       southKp:()=>addSouthKpExcel(XLSX,workbook,data),
       influencer:()=>addInfluencerExcel(XLSX,workbook,data)
