@@ -29,10 +29,10 @@
   // "NID Dec 26" == "NID Dec 2026" == "nid dec-2026" (same type, month and year)
   const campaignMatch=(a,b)=>{const x=campaignKey(a),y=campaignKey(b);return x.n===y.n||(x.ord<Number.MAX_SAFE_INTEGER&&x.ord===y.ord&&(!x.type||!y.type||x.type===y.type))};
   const inCampaigns=(value,list)=>!list.length||list.some(item=>campaignMatch(item,value));
-  // Fallback: page par jo campaign-jaisa (month + year) option select/active hai use dhoond lo
-  function scanActiveCampaigns(){
+  // Fallback: page par jo select / checked / active options hain unka text jama karo (campaign aur district dono ke liye)
+  function collectActiveTexts(accept){
     const out=new Set();
-    const ok=text=>{text=String(text||"").trim();return text.length>0&&text.length<=40&&campaignOrder(text)<Number.MAX_SAFE_INTEGER};
+    const ok=text=>{text=String(text||"").trim();return text.length>0&&text.length<=40&&!isAllValue(text)&&accept(text)};
     const visible=el=>el.offsetParent!==null&&!el.closest("[data-full-report-scope]");
     document.querySelectorAll("select").forEach(el=>{
       if(el.hasAttribute("data-full-report-scope")||!visible(el))return;
@@ -48,6 +48,14 @@
     });
     return [...out];
   }
+  const isCampaignText=text=>campaignOrder(text)<Number.MAX_SAFE_INTEGER;
+  // District candidates sirf tab use hote hain jab unka naam data ke asli district names se match kare
+  function resolveDistricts(districts){
+    if(ACTIVE.district.length||!ACTIVE.districtCandidates||!ACTIVE.districtCandidates.length)return;
+    const known=new Set(districts.map(name=>norm(name)));
+    ACTIVE.district=ACTIVE.districtCandidates.filter(name=>known.has(norm(name)));
+    ACTIVE.districtCandidates=[];
+  }
   function readFilters(){
     const custom=typeof window.getDashboardFilters==="function"?window.getDashboardFilters():null;
     const pick=kind=>{
@@ -62,7 +70,8 @@
       return [...new Set((Array.isArray(raw)?raw:[raw]).map(value=>String(value??"").trim()).filter(value=>value&&!isAllValue(value)))];
     };
     const found={campaign:pick("campaign"),district:pick("district")};
-    if(!found.campaign.length&&!(custom&&custom.campaign!=null))found.campaign=scanActiveCampaigns();
+    if(!found.campaign.length&&!(custom&&custom.campaign!=null))found.campaign=collectActiveTexts(isCampaignText);
+    found.districtCandidates=(!found.district.length&&!(custom&&custom.district!=null))?collectActiveTexts(text=>!isCampaignText(text)):[];
     console.info("[SBC export] filters detected:",found);
     if(!found.campaign.length&&!found.district.length)console.warn("[SBC export] No filter detected. Selects on page:",[...document.querySelectorAll("select")].map(el=>el.id||el.name||el.className));
     return found;
@@ -159,6 +168,7 @@
   }
 
   function readDashboard(rows){
+    resolveDistricts(rows.map(row=>row.district));
     rows=rows.filter(row=>inCampaigns(row.campaign,ACTIVE.campaign)&&inList(row.district,ACTIVE.district));
     if(!rows.some(row=>row.campaign&&row.district))throw new Error(`PMC / Refusal data: no records for the selected filters (${filterNote()||"none"}).`);
     const campaigns=new Map();
@@ -240,6 +250,7 @@
     const campaigns=matrix[0].slice(4).map((label,index)=>({label:String(label??"").trim(),index:index+4,sort:campaignOrder(label)}))
       .filter(item=>item.label&&inCampaigns(item.label,ACTIVE.campaign)).sort((a,b)=>a.sort-b.sort||a.index-b.index);
     if(!campaigns.length)throw new Error(`SKP UC Categorization: no campaign column matches the selected filter (${filterNote()||"none"}).`);
+    resolveDistricts(matrix.slice(1).map(row=>String(row[0]??"")));
     const rows=matrix.slice(1).filter(row=>String(row[0]??"").trim()&&String(row[2]??"").trim()&&inList(row[0],ACTIVE.district));
     const series=campaigns.map(campaign=>{
       const counts=Object.fromEntries(categories.map(category=>[category,0]));
@@ -274,6 +285,7 @@
     if(campaigns.length===0&&ACTIVE.campaign.length)throw new Error(`Influencer Orientation: no campaign column matches "${ACTIVE.campaign.join(", ")}".`);
     if(columns.district<0||columns.gender<0||columns.occupation<0||campaigns.length===0)throw new Error("The Influencer Orientation sheet is missing analysis columns.");
     const value=(row,index)=>index<0?"":String(row[index]??"").trim();
+    resolveDistricts(rows.slice(headerIndex+1).map(row=>String(row[columns.district]??"")));
     const data=rows.slice(headerIndex+1).filter(row=>String(row[columns.district]??"").trim()&&inList(row[columns.district],ACTIVE.district)).map(row=>({
       district:value(row,columns.district),gender:value(row,columns.gender)||"Not stated",occupation:value(row,columns.occupation)||"Not stated",
       refusal:value(row,columns.refusal),refusals:number(value(row,columns.refusals)),boycott:value(row,columns.boycott),
@@ -329,7 +341,8 @@
           const csv=await parseCsv(url.href,`Leftover campaign "${sheet.name}"`);
           return readLeftover(csv.data,csv.meta.fields,sheet.name).rows;
         }));
-        return {leftover:summarizeLeftover(sheets.flat().filter(row=>inCampaigns(row.campaign,ACTIVE.campaign)&&inList(row.district,ACTIVE.district)))};
+        const allLeftover=sheets.flat();resolveDistricts(allLeftover.map(row=>row.district));
+        return {leftover:summarizeLeftover(allLeftover.filter(row=>inCampaigns(row.campaign,ACTIVE.campaign)&&inList(row.district,ACTIVE.district)))};
       },
       southKp:async()=>({skp:await readSouthKp()}),
       influencer:async()=>{
