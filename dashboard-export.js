@@ -25,6 +25,29 @@
   let ACTIVE={campaign:[],district:[]};
   const isAllValue=value=>{const t=String(value??"").trim().toLowerCase();return !t||t==="all"||/^(all|any)\b/.test(t)||/^(select|choose|--)/.test(t)};
   const inList=(value,list)=>!list.length||list.some(item=>norm(item)===norm(value));
+  const campaignKey=text=>{const t=String(text??"");const type=t.match(/\b(snid|nid)\b/i);return {n:norm(t),ord:campaignOrder(t),type:type?type[1].toLowerCase():""}};
+  // "NID Dec 26" == "NID Dec 2026" == "nid dec-2026" (same type, month and year)
+  const campaignMatch=(a,b)=>{const x=campaignKey(a),y=campaignKey(b);return x.n===y.n||(x.ord<Number.MAX_SAFE_INTEGER&&x.ord===y.ord&&(!x.type||!y.type||x.type===y.type))};
+  const inCampaigns=(value,list)=>!list.length||list.some(item=>campaignMatch(item,value));
+  // Fallback: page par jo campaign-jaisa (month + year) option select/active hai use dhoond lo
+  function scanActiveCampaigns(){
+    const out=new Set();
+    const ok=text=>{text=String(text||"").trim();return text.length>0&&text.length<=40&&campaignOrder(text)<Number.MAX_SAFE_INTEGER};
+    const visible=el=>el.offsetParent!==null&&!el.closest("[data-full-report-scope]");
+    document.querySelectorAll("select").forEach(el=>{
+      if(el.hasAttribute("data-full-report-scope")||!visible(el))return;
+      [...el.selectedOptions].forEach(o=>{if(ok(o.textContent))out.add(o.textContent.trim());else if(ok(o.value))out.add(o.value.trim())});
+    });
+    document.querySelectorAll("input[type=radio]:checked,input[type=checkbox]:checked").forEach(el=>{
+      const text=(el.labels&&el.labels[0]?el.labels[0].textContent:"")||el.value;
+      if(ok(text))out.add(text.trim());
+    });
+    document.querySelectorAll('.active,.selected,.is-active,.is-selected,[aria-pressed="true"],[aria-selected="true"],[aria-checked="true"]').forEach(el=>{
+      if(el.children.length>2||!visible(el))return;
+      if(ok(el.textContent))out.add(el.textContent.trim());
+    });
+    return [...out];
+  }
   function readFilters(){
     const custom=typeof window.getDashboardFilters==="function"?window.getDashboardFilters():null;
     const pick=kind=>{
@@ -38,7 +61,11 @@
       }
       return [...new Set((Array.isArray(raw)?raw:[raw]).map(value=>String(value??"").trim()).filter(value=>value&&!isAllValue(value)))];
     };
-    return {campaign:pick("campaign"),district:pick("district")};
+    const found={campaign:pick("campaign"),district:pick("district")};
+    if(!found.campaign.length&&!(custom&&custom.campaign!=null))found.campaign=scanActiveCampaigns();
+    console.info("[SBC export] filters detected:",found);
+    if(!found.campaign.length&&!found.district.length)console.warn("[SBC export] No filter detected. Selects on page:",[...document.querySelectorAll("select")].map(el=>el.id||el.name||el.className));
+    return found;
   }
   const filterNote=()=>[ACTIVE.campaign.length?`Campaign: ${ACTIVE.campaign.join(", ")}`:"",ACTIVE.district.length?`District: ${ACTIVE.district.join(", ")}`:""].filter(Boolean).join("  |  ");
   const filterTag=()=>{const t=[...ACTIVE.campaign,...ACTIVE.district].join("_").replace(/[^A-Za-z0-9]+/g,"_").replace(/^_|_$/g,"").slice(0,60);return t?`_${t}`:""};
@@ -132,7 +159,7 @@
   }
 
   function readDashboard(rows){
-    rows=rows.filter(row=>inList(row.campaign,ACTIVE.campaign)&&inList(row.district,ACTIVE.district));
+    rows=rows.filter(row=>inCampaigns(row.campaign,ACTIVE.campaign)&&inList(row.district,ACTIVE.district));
     if(!rows.some(row=>row.campaign&&row.district))throw new Error(`PMC / Refusal data: no records for the selected filters (${filterNote()||"none"}).`);
     const campaigns=new Map();
     rows.filter(row=>row.campaign&&row.district).forEach(row=>{
@@ -211,7 +238,7 @@
     if(!matrix)throw new Error("Could not find the South KP UC categorization table.");
     const categories=["Green","Black","ComVI","CIBO/CIM","Unassigned"];
     const campaigns=matrix[0].slice(4).map((label,index)=>({label:String(label??"").trim(),index:index+4,sort:campaignOrder(label)}))
-      .filter(item=>item.label&&inList(item.label,ACTIVE.campaign)).sort((a,b)=>a.sort-b.sort||a.index-b.index);
+      .filter(item=>item.label&&inCampaigns(item.label,ACTIVE.campaign)).sort((a,b)=>a.sort-b.sort||a.index-b.index);
     if(!campaigns.length)throw new Error(`SKP UC Categorization: no campaign column matches the selected filter (${filterNote()||"none"}).`);
     const rows=matrix.slice(1).filter(row=>String(row[0]??"").trim()&&String(row[2]??"").trim()&&inList(row[0],ACTIVE.district));
     const series=campaigns.map(campaign=>{
@@ -242,8 +269,9 @@
       cross:getIndex(name=>name.includes("crossborderinfluence")),videos:getIndex(name=>name.includes("videomessagesrecorded"))
     };
     const campaigns=headers.map((label,index)=>({label,index,sort:campaignOrder(label)}))
-      .filter(item=>/^(SNID|NID)\b/i.test(item.label)&&item.sort<Number.MAX_SAFE_INTEGER&&inList(item.label,ACTIVE.campaign))
+      .filter(item=>/^(SNID|NID)\b/i.test(item.label)&&item.sort<Number.MAX_SAFE_INTEGER&&inCampaigns(item.label,ACTIVE.campaign))
       .sort((a,b)=>a.sort-b.sort||a.index-b.index);
+    if(campaigns.length===0&&ACTIVE.campaign.length)throw new Error(`Influencer Orientation: no campaign column matches "${ACTIVE.campaign.join(", ")}".`);
     if(columns.district<0||columns.gender<0||columns.occupation<0||campaigns.length===0)throw new Error("The Influencer Orientation sheet is missing analysis columns.");
     const value=(row,index)=>index<0?"":String(row[index]??"").trim();
     const data=rows.slice(headerIndex+1).filter(row=>String(row[columns.district]??"").trim()&&inList(row[columns.district],ACTIVE.district)).map(row=>({
@@ -301,7 +329,7 @@
           const csv=await parseCsv(url.href,`Leftover campaign "${sheet.name}"`);
           return readLeftover(csv.data,csv.meta.fields,sheet.name).rows;
         }));
-        return {leftover:summarizeLeftover(sheets.flat().filter(row=>inList(row.campaign,ACTIVE.campaign)&&inList(row.district,ACTIVE.district)))};
+        return {leftover:summarizeLeftover(sheets.flat().filter(row=>inCampaigns(row.campaign,ACTIVE.campaign)&&inList(row.district,ACTIVE.district)))};
       },
       southKp:async()=>({skp:await readSouthKp()}),
       influencer:async()=>{
