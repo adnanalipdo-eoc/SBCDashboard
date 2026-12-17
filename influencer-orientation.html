@@ -110,7 +110,13 @@
     <details class="side-panel side-panel-export" open>
       <summary title="Export data"><span class="side-icon" aria-hidden="true">⇩</span><span class="side-label">Export data</span><span class="side-caret" aria-hidden="true">−</span></summary>
       <div class="side-submenu">
-        <button type="button" data-full-dashboard-ppt title="Download one editable PowerPoint report for all dashboard pages"><span class="side-icon" aria-hidden="true">▧</span><span class="side-label">All Pages PowerPoint</span></button>
+        <label class="side-label" style="display:grid;gap:4px;padding:4px 2px;color:#6b7785;font-size:11px">Report scope
+          <select data-full-report-scope aria-label="Select pages for export" style="width:100%;min-width:0;padding:6px;border:1px solid #c9dfd9;border-radius:6px;background:#fff;color:#1f2933;font:inherit">
+            <option value="all">All Pages</option><option value="dashboard">PMC and Refusal Clusters</option><option value="activities">Activities</option><option value="leftover">Leftover</option><option value="southKp">SKP UC Categorization</option><option value="influencer">Influencer Orientation</option>
+          </select>
+        </label>
+        <button type="button" data-full-report-format="pptx" title="Export selected scope as PowerPoint"><span class="side-icon" aria-hidden="true">▧</span><span class="side-label">Report PowerPoint</span></button>
+        <button type="button" data-full-report-format="xlsx" title="Export selected scope as Excel"><span class="side-icon" aria-hidden="true">▦</span><span class="side-label">Report Excel</span></button>
       </div>
     </details>
   </nav>
@@ -123,7 +129,7 @@
   <a class="source-link" href="https://docs.google.com/spreadsheets/d/e/2PACX-1vQ20ReitLDEfHdBdElE9rZ_2-ZscPcCsyZ9uZj5S_sXA5uX_UJ7jdJIOZ4T5E5ekizH_Vsua9-xYiL-/pubhtml?gid=0&amp;single=true" target="_blank" rel="noopener noreferrer">Open source sheet ↗</a>
 </header>
 <div class="filters">
-  <label>Orientation campaign<select id="campaignFilter" disabled></select></label>
+  <label>Campaign<select id="campaignFilter" disabled></select></label>
   <label>District<select id="districtFilter" disabled></select></label>
   <label>Gender<select id="genderFilter" disabled></select></label>
   <label>Type / Occupation<select id="occupationFilter" disabled></select></label>
@@ -194,6 +200,11 @@ function campaignSort(label){
 }
 function findColumn(headers,test){return headers.findIndex(header=>test(normHeader(header)))}
 function selectedCampaign(){return $("campaignFilter").value}
+function isOriented(row,campaign){
+  return campaign
+    ?norm(row.orientations[campaign])==="ORIENTED"
+    :state.campaigns.some(label=>norm(row.orientations[label])==="ORIENTED");
+}
 function filteredRows(){
   const district=$("districtFilter").value,gender=$("genderFilter").value,occupation=$("occupationFilter").value;
   return state.rows.filter(row=>(!district||districtKey(row.district)===district)&&(!gender||norm(row.gender)===gender)&&(!occupation||row.occupation===occupation));
@@ -202,18 +213,18 @@ function countYes(rows,field){return rows.filter(row=>/^YES?$/.test(norm(row[fie
 function sumField(rows,field){return rows.reduce((total,row)=>total+row[field],0)}
 function destroyChart(id){if(state.charts[id])state.charts[id].destroy()}
 function renderKpis(rows){
-  const campaign=selectedCampaign(),oriented=rows.filter(row=>norm(row.orientations[campaign])==="ORIENTED").length;
+  const campaign=selectedCampaign(),oriented=rows.filter(row=>isOriented(row,campaign)).length;
   const female=rows.filter(row=>/^F(EMALE)?$/.test(norm(row.gender))).length;
-  const refusalYes=countYes(rows,"refusalSupport"),refusalResponses=rows.filter(row=>/^(YES?|NO)$/.test(norm(row.refusalSupport))).length;
+  const refusalYes=countYes(rows,"refusalSupport");
   const cards=[
-    {label:"Influencers in selected view",value:rows.length,note:"Distinct roster rows",color:"#1f4e79"},
-    {label:"Oriented · selected campaign",value:oriented,note:campaign||"No campaign selected",color:"#2f9e44"},
-    {label:"Orientation rate",value:`${rows.length?Math.round(oriented/rows.length*100):0}%`,note:"Oriented records / filtered roster",color:"#4c6ef5"},
-    {label:"Female influencers",value:female,note:`${rows.length?Math.round(female/rows.length*100):0}% of filtered roster`,color:"#d63384"},
-    {label:"Supported refusal coverage",value:refusalYes,note:`${refusalResponses} yes/no responses`,color:"#e67700"},
+    {label:"Total Influencers",value:rows.length,note:"",color:"#1f4e79"},
+    {label:campaign?"Oriented · selected campaign":"Oriented · any campaign",value:oriented,note:campaign||"Oriented in at least one campaign",color:"#2f9e44"},
+    {label:"Orientation rate",value:`${rows.length?Math.round(oriented/rows.length*100):0}%`,note:"",color:"#4c6ef5"},
+    {label:"Female influencers",value:female,note:`${rows.length?Math.round(female/rows.length*100):0}%`,color:"#d63384"},
+    {label:"Supported refusal coverage",value:refusalYes,note:"",color:"#e67700"},
     {label:"Refusals covered",value:sumField(rows,"refusalCovered").toLocaleString(),note:`${sumField(rows,"videos")} video messages recorded`,color:"#7950f2"}
   ];
-  $("kpis").innerHTML=cards.map(card=>`<div class="kpi" style="--kpi-color:${card.color}"><div class="label">${escapeHtml(card.label)}</div><div class="value">${card.value}</div><div class="note">${escapeHtml(card.note)}</div></div>`).join("");
+  $("kpis").innerHTML=cards.map(card=>`<div class="kpi" style="--kpi-color:${card.color}"><div class="label">${escapeHtml(card.label)}</div><div class="value">${card.value}</div>${card.note?`<div class="note">${escapeHtml(card.note)}</div>`:""}</div>`).join("");
 }
 function makeChart(id,type,data,options){
   destroyChart(id);
@@ -281,13 +292,13 @@ function renderDistrictTable(rows){
     if(!grouped.has(key))grouped.set(key,{name:row.district,total:0,oriented:0,female:0,refusalYes:0,covered:0});
     const item=grouped.get(key);
     item.total++;
-    item.oriented+=norm(row.orientations[selectedCampaign()])==="ORIENTED"?1:0;
+    item.oriented+=isOriented(row,selectedCampaign())?1:0;
     item.female+=/^F(EMALE)?$/.test(norm(row.gender))?1:0;
     item.refusalYes+=/^YES?$/.test(norm(row.refusalSupport))?1:0;
     item.covered+=row.refusalCovered;
   });
   const items=[...grouped.values()].sort((a,b)=>b.total-a.total);
-  $("tableNote").textContent=`${items.length} districts · selected campaign: ${selectedCampaign()}`;
+  $("tableNote").textContent=`${items.length} districts · campaign: ${selectedCampaign()||"Select All"}`;
   $("districtRows").innerHTML=items.length?items.map(item=>`<tr><td>${escapeHtml(item.name)}</td><td>${item.total.toLocaleString()}</td><td>${item.oriented.toLocaleString()}</td><td>${item.female.toLocaleString()}</td><td>${item.refusalYes.toLocaleString()}</td><td>${item.covered.toLocaleString()}</td></tr>`).join(""):'<tr><td colspan="6">No district data for these filters.</td></tr>';
 }
 function render(){
@@ -341,7 +352,7 @@ async function loadData(){
   const collection=Array.isArray(shapefile)?shapefile[0]:shapefile;
   if(!collection||!Array.isArray(collection.features))throw new Error("The district boundary file contains no map features.");
   state.features=collection.features;
-  $("campaignFilter").innerHTML=state.campaigns.map(campaign=>`<option value="${escapeHtml(campaign)}">${escapeHtml(campaign)}</option>`).join("");
+  $("campaignFilter").innerHTML='<option value="">Select All</option>'+state.campaigns.map(campaign=>`<option value="${escapeHtml(campaign)}">${escapeHtml(campaign)}</option>`).join("");
   $("campaignFilter").value=state.campaigns[state.campaigns.length-1];
   $("districtFilter").innerHTML='<option value="">All districts</option>'+state.districts.map(district=>`<option value="${escapeHtml(districtKey(district))}">${escapeHtml(district)}</option>`).join("");
   const genders=[...new Set(records.map(row=>row.gender).filter(Boolean))].sort();

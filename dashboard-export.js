@@ -177,7 +177,7 @@
       });
       return {campaign:campaign.label,...counts};
     });
-    return {rows,series,categories};
+    return {rows,series,categories,headers:matrix[0].map(value=>String(value??"").trim())};
   }
 
   function readInfluencer(parsed){
@@ -253,23 +253,34 @@
     });
   }
 
-  async function loadAllData(){
+  async function loadDataForScope(scope,format){
+    const needsPapa=scope==="all"||["dashboard","leftover","influencer"].includes(scope);
+    const needsXlsx=scope==="all"||scope==="southKp"||format==="xlsx";
     await Promise.all([
-      loadScript("https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js",["Papa"]),
-      loadScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",["XLSX"])
+      ...(needsPapa?[loadScript("https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js",["Papa"])]:[]),
+      ...(needsXlsx?[loadScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",["XLSX"])]:[])
     ]);
     const dashboardUrl=new URL("data/campaign_data.csv?v=4",location.href).href;
-    const [dashboardCsv,leftoverCsv,skp,influencerCsv,activities]=await Promise.all([
-      parseCsv(dashboardUrl,"PMC and Refusal Clusters"),
-      parseCsv(SOURCES.leftover,"Leftover"),
-      readSouthKp(),
-      parseCsv(SOURCES.influencer,"Influencer Orientation",{header:false,skipEmptyLines:false}),
-      readActivities()
-    ]);
-    const dashboard=readDashboard(dashboardCsv.data);
-    const leftover=readLeftover(leftoverCsv.data,leftoverCsv.meta.fields);
-    const influencer=readInfluencer(influencerCsv);
-    return {dashboard,leftover,skp,influencer,activities};
+    const loaders={
+      dashboard:async()=>{
+        const csv=await parseCsv(dashboardUrl,"PMC and Refusal Clusters");
+        return {dashboard:readDashboard(csv.data)};
+      },
+      activities:async()=>({activities:await readActivities()}),
+      leftover:async()=>{
+        const csv=await parseCsv(SOURCES.leftover,"Leftover");
+        return {leftover:readLeftover(csv.data,csv.meta.fields)};
+      },
+      southKp:async()=>({skp:await readSouthKp()}),
+      influencer:async()=>{
+        const csv=await parseCsv(SOURCES.influencer,"Influencer Orientation",{header:false,skipEmptyLines:false});
+        return {influencer:readInfluencer(csv)};
+      }
+    };
+    const scopes=scope==="all"?Object.keys(loaders):[scope];
+    if(scopes.some(key=>!loaders[key]))throw new Error(`Unknown dashboard export scope: ${scope}.`);
+    const results=await Promise.all(scopes.map(key=>loaders[key]()));
+    return Object.assign({},...results);
   }
 
   function addCover(pptx,data,total){
@@ -299,10 +310,10 @@
     addFooter(slide,`Source data refreshed at export time. Activities are read from this site's saved activity records. Total pages: ${total}.`);
   }
 
-  function addDashboardSlides(pptx,data,total){
+  function addDashboardSlides(pptx,data,total,page){
     const series=data.dashboard.series,totals=data.dashboard.totals;
     const slide=pptx.addSlide();
-    addHeader(slide,pptx,"PMC and Refusal Clusters","Campaign totals across the dashboard dataset",2,total);
+    addHeader(slide,pptx,"PMC and Refusal Clusters","Campaign totals across the dashboard dataset",page,total);
     addKpis(slide,pptx,[
       {label:"PMCS REPORTED",value:display(totals.pmcRep),color:COLORS.blue},
       {label:"PMCS COVERED",value:display(totals.pmcCov),note:`${totals.pmcRep?Math.round(totals.pmcCov/totals.pmcRep*100):0}% coverage`,color:COLORS.green},
@@ -321,9 +332,9 @@
     addFooter(slide,`Includes ${display(data.dashboard.rows.length)} district / UC campaign records and ${display(totals.children)} children reported.`);
   }
 
-  function addLeftoverSlide(pptx,data,total){
+  function addLeftoverSlide(pptx,data,total,page){
     const slide=pptx.addSlide(),leftover=data.leftover,totals=leftover.totals;
-    addHeader(slide,pptx,"Leftover Cases","Status, reported targets and coverage by reason",3,total);
+    addHeader(slide,pptx,"Leftover Cases","Status, reported targets and coverage by reason",page,total);
     addKpis(slide,pptx,[
       {label:"CASES",value:display(leftover.rows.length),color:COLORS.navy},
       {label:"PENDING",value:display(totals.Pending),color:COLORS.red},
@@ -343,9 +354,9 @@
     addFooter(slide,`Summarizes ${display(leftover.rows.length)} source records across Boycott, Security, HR and Other.`);
   }
 
-  function addSouthKpSlide(pptx,data,total){
+  function addSouthKpSlide(pptx,data,total,page){
     const slide=pptx.addSlide(),skp=data.skp,latest=skp.series[skp.series.length-1];
-    addHeader(slide,pptx,"SKP UC Categorization","Category distribution across South KP campaigns",4,total);
+    addHeader(slide,pptx,"SKP UC Categorization","Category distribution across South KP campaigns",page,total);
     addKpis(slide,pptx,[
       {label:"TOTAL UCS",value:display(skp.rows.length),color:COLORS.navy},
       {label:"CAMPAIGNS",value:display(skp.series.length),color:COLORS.blue},
@@ -358,7 +369,7 @@
     addFooter(slide,`Campaign category values are summarized from ${display(skp.rows.length)} union council rows. Charts remain editable.`);
   }
 
-  function addActivitiesSlide(pptx,data,total){
+  function addActivitiesSlide(pptx,data,total,page){
     const slide=pptx.addSlide(),activities=data.activities;
     const districtCounts=new Map(),monthCounts=new Map();
     activities.forEach(activity=>{
@@ -370,7 +381,7 @@
     });
     const districts=[...districtCounts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12).reverse();
     const months=[...monthCounts.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
-    addHeader(slide,pptx,"Activities","Saved activity records by district and month",5,total);
+    addHeader(slide,pptx,"Activities","Saved activity records by district and month",page,total);
     addKpis(slide,pptx,[
       {label:"SAVED ACTIVITIES",value:display(activities.length),color:COLORS.navy},
       {label:"DISTRICTS",value:display(districtCounts.size),color:COLORS.blue},
@@ -391,10 +402,10 @@
     addFooter(slide,"Activity counts use the records stored by the Activities page in this browser / website.");
   }
 
-  function addInfluencerSlides(pptx,data,total){
+  function addInfluencerSlides(pptx,data,total,page){
     const slide=pptx.addSlide(),influencer=data.influencer,last=influencer.campaigns.length-1;
     const oriented=influencer.oriented[last]||0;
-    addHeader(slide,pptx,"Influencer Orientation","Orientation progress and profile overview",6,total);
+    addHeader(slide,pptx,"Influencer Orientation","Orientation progress and profile overview",page,total);
     addKpis(slide,pptx,[
       {label:"INFLUENCER ROSTER",value:display(influencer.rows.length),color:COLORS.navy},
       {label:"ORIENTED · LATEST CAMPAIGN",value:display(oriented),note:influencer.campaigns[last]||"",color:COLORS.green},
@@ -410,7 +421,7 @@
     addFooter(slide,"Analysis excludes personal names, phone numbers and addresses from the source sheet.");
 
     const profile=pptx.addSlide();
-    addHeader(profile,pptx,"Influencer Profile and Community Support","Occupation mix and reported support indicators",7,total);
+    addHeader(profile,pptx,"Influencer Profile and Community Support","Occupation mix and reported support indicators",page+1,total);
     const occupation=influencer.occupations.slice(0,10).reverse();
     addEditableChart(profile,pptx,pptx.ChartType.bar,"Top influencer types / occupations",occupation.map(item=>item[0]),[
       {name:"Influencers",values:occupation.map(item=>item[1]),color:COLORS.blue}
@@ -424,46 +435,179 @@
     addFooter(profile,"Values are counts of source records; blank and N/A responses are grouped as other / not stated.");
   }
 
-  async function createReport(){
-    const data=await loadAllData();
+  const SCOPE_NAMES={
+    all:"All Pages",
+    dashboard:"PMC and Refusal Clusters",
+    activities:"Activities",
+    leftover:"Leftover",
+    southKp:"SKP UC Categorization",
+    influencer:"Influencer Orientation"
+  };
+
+  async function createPowerPoint(scope,data){
     const PptxGenJS=await loadScript("https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js",["PptxGenJS","pptxgen"]);
     const pptx=new PptxGenJS();
     pptx.layout="LAYOUT_WIDE";
     pptx.author="SBC Dashboard";
-    pptx.subject="Editable analysis across all SBC dashboard pages";
-    pptx.title="SBC Dashboard — All Pages Analysis";
+    pptx.subject=`Editable analysis for ${SCOPE_NAMES[scope]}`;
+    pptx.title=`SBC Dashboard — ${SCOPE_NAMES[scope]}`;
     pptx.theme={headFontFace:"Aptos Display",bodyFontFace:"Aptos",lang:"en-US"};
-    const total=7;
-    addCover(pptx,data,total);
-    addDashboardSlides(pptx,data,total);
-    addLeftoverSlide(pptx,data,total);
-    addSouthKpSlide(pptx,data,total);
-    addActivitiesSlide(pptx,data,total);
-    addInfluencerSlides(pptx,data,total);
+    const total=scope==="all"?7:scope==="influencer"?2:1;
+    if(scope==="all"){
+      addCover(pptx,data,total);
+      addDashboardSlides(pptx,data,total,2);
+      addLeftoverSlide(pptx,data,total,3);
+      addSouthKpSlide(pptx,data,total,4);
+      addActivitiesSlide(pptx,data,total,5);
+      addInfluencerSlides(pptx,data,total,6);
+    }else if(scope==="dashboard")addDashboardSlides(pptx,data,total,1);
+    else if(scope==="leftover")addLeftoverSlide(pptx,data,total,1);
+    else if(scope==="southKp")addSouthKpSlide(pptx,data,total,1);
+    else if(scope==="activities")addActivitiesSlide(pptx,data,total,1);
+    else if(scope==="influencer")addInfluencerSlides(pptx,data,total,1);
     const timestamp=new Date().toISOString().replace(/[-:T]/g,"").slice(0,14);
-    const fileName=`SBC_All_Pages_Analysis_${timestamp}.pptx`;
+    const suffix=scope==="all"?"All_Pages":scope.replace(/([a-z])([A-Z])/g,"$1_$2");
+    const fileName=`SBC_${suffix}_Analysis_${timestamp}.pptx`;
     await pptx.writeFile({fileName});
     return fileName;
   }
 
-  document.querySelectorAll("[data-full-dashboard-ppt]").forEach(button=>{
+  function appendJsonSheet(XLSX,workbook,name,rows){
+    const content=rows.length?rows:[{Information:"No records available for the selected scope."}];
+    XLSX.utils.book_append_sheet(workbook,XLSX.utils.json_to_sheet(content),name);
+  }
+
+  function addDashboardExcel(XLSX,workbook,data){
+    appendJsonSheet(XLSX,workbook,"PMC Campaigns",data.dashboard.series.map(item=>({
+      Campaign:item.campaign,"PMCs reported":item.pmcRep,"PMCs covered":item.pmcCov,
+      "Refusal clusters reported":item.refRep,"Refusal clusters covered":item.refCov,
+      "Children reported":item.children,"Children covered":item.childrenCov
+    })));
+    appendJsonSheet(XLSX,workbook,"PMC UC Data",data.dashboard.rows.map(row=>({
+      Campaign:row.campaign,District:row.district,UC:row.uc,
+      "PMCs reported":number(row.pmc_reported),"PMCs covered":number(row.pmc_covered),
+      "Refusal clusters reported":number(row.refusal_clusters_reported),
+      "Refusal clusters covered":number(row.refusal_clusters_covered),
+      "Children reported":number(row.reported_children),"Children covered":number(row.covered_children)
+    })));
+  }
+
+  function addActivitiesExcel(XLSX,workbook,data){
+    const districts=new Map(),months=new Map();
+    data.activities.forEach(activity=>{
+      const district=String(activity.district||"Not stated").trim();
+      const date=String(activity.date||"");
+      const month=/^\d{4}-\d{2}/.test(date)?date.slice(0,7):"Undated";
+      districts.set(district,(districts.get(district)||0)+1);
+      months.set(month,(months.get(month)||0)+1);
+    });
+    appendJsonSheet(XLSX,workbook,"Activity Summary",[
+      ...[...districts.entries()].map(([district,count])=>({Breakdown:"District",Name:district,Activities:count})),
+      ...[...months.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([month,count])=>({Breakdown:"Month",Name:month,Activities:count}))
+    ]);
+    appendJsonSheet(XLSX,workbook,"Activities",data.activities.map(activity=>({
+      Date:activity.date,District:activity.district,Title:activity.title,Details:activity.details,
+      "Photo count":(activity.photos||[]).length
+    })));
+  }
+
+  function addLeftoverExcel(XLSX,workbook,data){
+    appendJsonSheet(XLSX,workbook,"Leftover Analysis",data.leftover.groups.map(item=>({
+      Reason:item.reason,Cases:item.Pending+item.Partial+item.Resolved+item.Other,
+      Pending:item.Pending,Partial:item.Partial,Resolved:item.Resolved,Other:item.Other,
+      Target:item.target,Coverage:item.coverage,"Still missed":item.missed
+    })));
+    appendJsonSheet(XLSX,workbook,"Leftover Records",data.leftover.rows.map(row=>({
+      Campaign:row.campaign,District:row.district,Reason:row.reason,Status:row.status,
+      Target:row.target,Coverage:row.coverage,"Still missed":row.missed
+    })));
+  }
+
+  function addSouthKpExcel(XLSX,workbook,data){
+    appendJsonSheet(XLSX,workbook,"SKP Campaigns",data.skp.series.map(item=>({
+      Campaign:item.campaign,...Object.fromEntries(data.skp.categories.map(category=>[category,item[category]]))
+    })));
+    XLSX.utils.book_append_sheet(workbook,XLSX.utils.aoa_to_sheet([data.skp.headers,...data.skp.rows]),"SKP UC Data");
+  }
+
+  function addInfluencerExcel(XLSX,workbook,data){
+    const influencer=data.influencer;
+    appendJsonSheet(XLSX,workbook,"Orientation Progress",influencer.campaigns.map((campaign,index)=>({
+      Campaign:campaign,Roster:influencer.rows.length,Oriented:influencer.oriented[index],
+      "Orientation rate":influencer.rows.length?influencer.oriented[index]/influencer.rows.length:0
+    })));
+    appendJsonSheet(XLSX,workbook,"Influencer Profile",[
+      ...influencer.gender.map(([category,count])=>({Dimension:"Gender",Category:category,Count:count})),
+      ...influencer.occupations.map(([category,count])=>({Dimension:"Occupation",Category:category,Count:count}))
+    ]);
+    appendJsonSheet(XLSX,workbook,"Influencer Support",influencer.support.map(item=>({
+      Indicator:item.label,Yes:item.yes,No:item.no,"Other / not stated":item.other
+    })));
+    const districts=new Map();
+    influencer.rows.forEach(row=>{
+      if(!districts.has(row.district)){
+        districts.set(row.district,{District:row.district,Influencers:0,Female:0,"Refusal support yes":0,"Refusals covered":0});
+        influencer.campaigns.forEach(campaign=>districts.get(row.district)[`Oriented · ${campaign}`]=0);
+      }
+      const group=districts.get(row.district);
+      group.Influencers++;
+      group.Female+=/^f(emale)?$/i.test(row.gender)?1:0;
+      group["Refusal support yes"]+=/^yes$/i.test(row.refusal)?1:0;
+      group["Refusals covered"]+=row.refusals;
+      influencer.campaigns.forEach(campaign=>group[`Oriented · ${campaign}`]+= /^oriented$/i.test(row.orientations[campaign])?1:0);
+    });
+    appendJsonSheet(XLSX,workbook,"Influencer Districts",[...districts.values()].sort((a,b)=>b.Influencers-a.Influencers));
+  }
+
+  async function createExcel(scope,data){
+    const XLSX=await loadScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",["XLSX"]);
+    const workbook=XLSX.utils.book_new();
+    const builders={
+      dashboard:()=>addDashboardExcel(XLSX,workbook,data),
+      activities:()=>addActivitiesExcel(XLSX,workbook,data),
+      leftover:()=>addLeftoverExcel(XLSX,workbook,data),
+      southKp:()=>addSouthKpExcel(XLSX,workbook,data),
+      influencer:()=>addInfluencerExcel(XLSX,workbook,data)
+    };
+    const scopes=scope==="all"?Object.keys(builders):[scope];
+    scopes.forEach(key=>builders[key]());
+    if(!workbook.SheetNames.length)throw new Error(`No Excel sheets were created for ${SCOPE_NAMES[scope]}.`);
+    const timestamp=new Date().toISOString().replace(/[-:T]/g,"").slice(0,14);
+    const suffix=scope==="all"?"All_Pages":scope.replace(/([a-z])([A-Z])/g,"$1_$2");
+    const fileName=`SBC_${suffix}_Analysis_${timestamp}.xlsx`;
+    XLSX.writeFile(workbook,fileName);
+    return fileName;
+  }
+
+  async function createReport(scope,format){
+    const data=await loadDataForScope(scope,format);
+    return format==="xlsx"?createExcel(scope,data):createPowerPoint(scope,data);
+  }
+
+  document.querySelectorAll("[data-full-report-format]").forEach(button=>{
     button.addEventListener("click",async()=>{
+      const scopeSelect=document.querySelector("[data-full-report-scope]");
+      const scope=scopeSelect?scopeSelect.value:"all";
+      const format=button.dataset.fullReportFormat;
+      const buttons=[...document.querySelectorAll("[data-full-report-format]")];
       const label=button.querySelector(".side-label");
-      const original=label?label.textContent:"All Pages PowerPoint";
-      button.disabled=true;button.setAttribute("aria-busy","true");
-      if(label)label.textContent="Preparing report…";
-      button.title="Loading all dashboard data and building editable PowerPoint charts.";
+      const original=label?label.textContent:"Export report";
+      buttons.forEach(item=>item.disabled=true);
+      button.setAttribute("aria-busy","true");
+      if(label)label.textContent="Preparing…";
+      button.title=`Preparing ${SCOPE_NAMES[scope]||scope} ${format.toUpperCase()} export.`;
       try{
-        const fileName=await createReport();
-        if(label)label.textContent="Report downloaded";
+        const fileName=await createReport(scope,format);
+        if(label)label.textContent="Downloaded";
         button.title=`Downloaded ${fileName}`;
-        window.setTimeout(()=>{if(label)label.textContent=original;button.title="Download one editable PowerPoint report for all dashboard pages";},3500);
+        window.setTimeout(()=>{if(label)label.textContent=original;button.title=`Export selected scope as ${format.toUpperCase()}`;},3500);
       }catch(error){
-        console.error("All-pages PowerPoint export failed",error);
+        console.error(`${format.toUpperCase()} report export failed`,error);
         if(label)label.textContent="Export failed — retry";
         button.title=error.message||String(error);
       }finally{
-        button.disabled=false;button.removeAttribute("aria-busy");
+        buttons.forEach(item=>item.disabled=false);
+        button.removeAttribute("aria-busy");
       }
     });
   });
