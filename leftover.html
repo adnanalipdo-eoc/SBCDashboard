@@ -93,7 +93,7 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
 }
 </style>
 <link rel="stylesheet" href="dashboard-theme.css">
-</head>
+<script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
 <aside class="site-sidebar" aria-label="Dashboard navigation">
   <nav>
@@ -172,6 +172,27 @@ function normStatus(s){
   return /not|unresolv/.test(l)?'Not Resolved':/partial/.test(l)?'Partially Resolved':/resolv/.test(l)?'Resolved':(s||'Not stated');
 }
 const secOf=r=>/boycott/i.test(r)?'boycott':/secur/i.test(r)?'security':'other';
+const MONTH_INDEX={january:1,jan:1,february:2,feb:2,march:3,mar:3,april:4,apr:4,may:5,june:6,jun:6,july:7,jul:7,august:8,aug:8,september:9,sept:9,sep:9,october:10,oct:10,november:11,nov:11,december:12,dec:12};
+function campaignSortKey(name){
+  const s=String(name||'').trim();
+  const monthMatch=s.match(/(?:^|[^a-z])(january|february|march|april|may|june|july|august|september|october|november|december|sept|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)(?=[^a-z]|$)/i);
+  const month=monthMatch?MONTH_INDEX[monthMatch[1].toLowerCase()]:0;
+  let year=0;
+  const year4=s.match(/(?:^|[^0-9])((?:19|20)\d{2})(?=$|[^0-9])/);
+  if(year4){
+    year=Number(year4[1]);
+  }else{
+    const afterMonth=monthMatch?s.slice(monthMatch.index+monthMatch[0].length):s;
+    const year2=afterMonth.match(/(\d{2})(?=$|[^0-9])/)||s.match(/(?:^|[^0-9])(\d{2})(?=$|[^0-9])/);
+    if(year2)year=2000+Number(year2[1]);
+  }
+  return year&&month?year*100+month:(year?year*100:Number.MAX_SAFE_INTEGER);
+}
+function compareCampaigns(a,b){
+  const diff=campaignSortKey(a)-campaignSortKey(b);
+  if(diff!==0)return diff;
+  return String(a).localeCompare(String(b),undefined,{numeric:true,sensitivity:'base'})||String(a).localeCompare(String(b));
+}
 function buildRepeatIndex(rows){
   const campaignSets=new Map(),sections=new Map();
   rows.forEach(row=>{
@@ -247,8 +268,8 @@ Promise.all([
   all=rows;
   repeatIndex=buildRepeatIndex(all);
   $('#main').innerHTML=SEC.map(secHTML).join('');
-  const fill=(id,l)=>[...new Set(l.filter(Boolean))].sort().forEach(v=>$(id).add(new Option(v,v)));
-  fill('#fc',all.map(r=>r.camp));fill('#fd',all.map(r=>r.dist));fill('#fs',all.map(r=>r.status));fill('#fr',all.map(r=>r.reason));
+  const fill=(id,l,cmp)=>[...new Set(l.filter(Boolean))].sort(cmp).forEach(v=>$(id).add(new Option(v,v)));
+  fill('#fc',all.map(r=>r.camp),compareCampaigns);fill('#fd',all.map(r=>r.dist));fill('#fs',all.map(r=>r.status));fill('#fr',all.map(r=>r.reason));
   ['fc','fd','fs','fr'].forEach(i=>{$('#'+i).value='';$('#'+i).onchange=render});
   GJ=prep(ucBoundaries);
   initMaps(districtBoundaries);render();
@@ -287,7 +308,7 @@ function render(){
   SEC.forEach(s=>renderSec(s,cur.filter(r=>r.sec===s.k)));
 }
 function renderCampaignStatusTrend(sectionKey){
-  const campaigns=[...new Set(all.map(r=>r.camp).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const campaigns=[...new Set(all.map(r=>r.camp).filter(Boolean))].sort(compareCampaigns);
   const D=$('#fd').value,ST=$('#fs').value,R=$('#fr').value;
   const base=all.filter(r=>r.sec===sectionKey&&(!D||r.dist===D)&&(!ST||r.status===ST)&&(!R||r.reason===R));
   const statuses=['Resolved','Partially Resolved','Not Resolved'];
