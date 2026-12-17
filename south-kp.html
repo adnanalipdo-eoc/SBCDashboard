@@ -122,6 +122,7 @@
   <a class="source-link" href="https://docs.google.com/spreadsheets/d/e/2PACX-1vS9YKOlcfGB2J7dd4Q1UzncP0UU-gOdeBOkmtPa3kiKslcQzDMgdBxnE3vRWk6JVQ/pubhtml" target="_blank" rel="noopener noreferrer">Open categorization source ↗</a>
 </header>
 <div class="filters">
+  <label>Year<select id="yearFilter" disabled></select></label>
   <label>Campaign Name<select id="campaignFilter" disabled></select></label>
   <label>District<select id="districtFilter" disabled></select></label>
   <span id="loadStatus" class="status" role="status" aria-live="polite">Loading campaign categories…</span>
@@ -223,11 +224,17 @@ function formatCampaignDate(value,XLSX,index){
     const date=XLSX.SSF.parse_date_code(value);
     if(!date||!date.y||!date.m||!date.d)throw new Error("A campaign header contains an invalid date.");
     const timestamp=Date.UTC(date.y,date.m-1,date.d);
-    return {key:`${date.y}-${String(date.m).padStart(2,"0")}-${String(date.d).padStart(2,"0")}-${index}`,sort:timestamp,label:new Intl.DateTimeFormat("en",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(timestamp))};
+    return {key:`${date.y}-${String(date.m).padStart(2,"0")}-${String(date.d).padStart(2,"0")}-${index}`,sort:timestamp,year:date.y,label:new Intl.DateTimeFormat("en",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(timestamp))};
   }
   const label=String(value??"").trim();
   if(!label)throw new Error("A campaign date column is blank.");
-  return {key:`${norm(label)}-${index}`,sort:Number.MAX_SAFE_INTEGER+index,label};
+  const monthMatch=label.match(/\b(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)\b[\s-]*['’]?(\d{2}|\d{4})\b/i);
+  if(monthMatch){
+    const monthIndex=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(monthMatch[1].slice(0,3).toLowerCase());
+    const year=Number(monthMatch[2])+(monthMatch[2].length===2?2000:0);
+    return {key:`${norm(label)}-${index}`,sort:Date.UTC(year,monthIndex,1),year,label};
+  }
+  return {key:`${norm(label)}-${index}`,sort:Number.MAX_SAFE_INTEGER+index,year:null,label};
 }
 
 function categoryColor(category){
@@ -237,8 +244,22 @@ function categoryColor(category){
   return EXTRA_COLORS[index%EXTRA_COLORS.length];
 }
 
+function campaignsForSelectedYear(){
+  const year=$("yearFilter").value;
+  return state.campaigns.filter(campaign=>!year||String(campaign.year)===year);
+}
+
+function updateCampaignOptions(){
+  const campaigns=campaignsForSelectedYear();
+  const current=$("campaignFilter").value;
+  $("campaignFilter").innerHTML=campaigns.map(campaign=>`<option value="${escapeHtml(campaign.key)}">${escapeHtml(campaign.label)}</option>`).join("");
+  const selected=campaigns.find(campaign=>campaign.key===current)||campaigns[campaigns.length-1];
+  $("campaignFilter").value=selected?selected.key:"";
+}
+
 function selectedCampaign(){
-  return state.campaigns.find(campaign=>campaign.key===$("campaignFilter").value)||state.campaigns[state.campaigns.length-1];
+  const campaigns=campaignsForSelectedYear();
+  return campaigns.find(campaign=>campaign.key===$("campaignFilter").value)||campaigns[campaigns.length-1];
 }
 
 function categoryFor(record,campaign){
@@ -286,17 +307,18 @@ function buildChartOptions(horizontal){
 
 function renderCharts(campaign){
   const selectedDistrict=$("districtFilter").value;
+  const campaigns=campaignsForSelectedYear();
   const scoped=state.records.filter(record=>!selectedDistrict||norm(record.district)===selectedDistrict);
   const datasets=state.categories.map(category=>({
     label:category,
-    data:state.campaigns.map(item=>scoped.filter(record=>norm(categoryFor(record,item))===norm(category)).length),
+    data:campaigns.map(item=>scoped.filter(record=>norm(categoryFor(record,item))===norm(category)).length),
     backgroundColor:categoryColor(category),
     borderWidth:0
   }));
   if(state.trendChart)state.trendChart.destroy();
   state.trendChart=new Chart($("campaignChart"),{
     type:"bar",
-    data:{labels:state.campaigns.map(item=>item.label),datasets},
+    data:{labels:campaigns.map(item=>item.label),datasets},
     options:{...buildChartOptions(false),scales:{x:{stacked:true,ticks:{maxRotation:35,minRotation:25},grid:{display:false}},y:{stacked:true,beginAtZero:true,ticks:{precision:0},title:{display:true,text:"Number of UCs"}}}}
   });
   const districtNames=selectedDistrict?state.districts.filter(name=>norm(name)===selectedDistrict):state.districts;
@@ -312,7 +334,8 @@ function renderCharts(campaign){
     data:{labels:districtNames.map(districtLabel),datasets:districtData},
     options:{...buildChartOptions(true),indexAxis:"y",scales:{x:{stacked:true,beginAtZero:true,ticks:{precision:0},title:{display:true,text:"Number of UCs"}},y:{stacked:true,grid:{display:false}}}}
   });
-  $("trendNote").textContent=selectedDistrict?`All campaigns · ${districtLabel(selectedDistrict)}`:"All campaigns · all South KP districts";
+  const campaignScope=$("yearFilter").value?`${$("yearFilter").value} campaigns`:"All campaigns";
+  $("trendNote").textContent=selectedDistrict?`${campaignScope} · ${districtLabel(selectedDistrict)}`:`${campaignScope} · all South KP districts`;
   $("districtNote").textContent=campaign.label;
 }
 
@@ -460,11 +483,12 @@ async function loadCategoryWorkbook(XLSX){
 }
 
 function populateFilters(){
-  $("campaignFilter").innerHTML=state.campaigns.map(campaign=>`<option value="${escapeHtml(campaign.key)}">${escapeHtml(campaign.label)}</option>`).join("");
-  $("campaignFilter").value=state.campaigns[state.campaigns.length-1].key;
+  const years=[...new Set(state.campaigns.map(campaign=>campaign.year).filter(Number.isInteger))].sort((a,b)=>a-b);
+  $("yearFilter").innerHTML='<option value="">All years</option>'+years.map(year=>`<option value="${year}">${year}</option>`).join("");
+  updateCampaignOptions();
   $("districtFilter").innerHTML='<option value="">All South KP districts</option>'+state.districts.map(name=>`<option value="${escapeHtml(norm(name))}">${escapeHtml(districtLabel(name))}</option>`).join("");
   $("categoryFilter").innerHTML='<option value="">All categories</option>'+state.categories.map(category=>`<option value="${escapeHtml(norm(category))}">${escapeHtml(category)}</option>`).join("");
-  ["campaignFilter","districtFilter","categoryFilter","searchFilter"].forEach(id=>$(id).disabled=false);
+  ["yearFilter","campaignFilter","districtFilter","categoryFilter","searchFilter"].forEach(id=>$(id).disabled=false);
   $("exportCsv").disabled=false;
 }
 
@@ -505,6 +529,7 @@ async function initialize(){
   }
 }
 
+$("yearFilter").addEventListener("change",()=>{updateCampaignOptions();renderAll(false)});
 $("campaignFilter").addEventListener("change",()=>renderAll(false));
 $("districtFilter").addEventListener("change",()=>renderAll(true));
 $("categoryFilter").addEventListener("change",()=>renderTable(selectedCampaign()));
