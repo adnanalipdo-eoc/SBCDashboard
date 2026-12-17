@@ -12,6 +12,37 @@
   const sum=(rows,key)=>rows.reduce((total,row)=>total+number(row[key]),0);
   const display=value=>Math.round(number(value)).toLocaleString("en-US");
 
+  /* ---------- FILTER SUPPORT ----------
+     Export ab dashboard ke selected filters follow karta hai.
+     Agar aapke dashboard ke filter ids/classes alag hain to FILTER_SELECTORS badal dein,
+     ya page par window.getDashboardFilters=()=>({campaign:[...],district:[...]}) define kar dein. */
+  const FILTER_SELECTORS={
+    campaign:'#campaignFilter,#campaign,select[data-filter="campaign"],select[id*="campaign" i],select[name*="campaign" i]',
+    district:'#districtFilter,#district,select[data-filter="district"],select[id*="district" i],select[name*="district" i]'
+  };
+  // Jab koi campaign select na ho to district slides: "latest" (sirf latest campaign) ya "all" (cumulative)
+  const NO_CAMPAIGN_DISTRICT_MODE="latest";
+  let ACTIVE={campaign:[],district:[]};
+  const isAllValue=value=>{const t=String(value??"").trim().toLowerCase();return !t||t==="all"||/^(all|any)\b/.test(t)||/^(select|choose|--)/.test(t)};
+  const inList=(value,list)=>!list.length||list.some(item=>norm(item)===norm(value));
+  function readFilters(){
+    const custom=typeof window.getDashboardFilters==="function"?window.getDashboardFilters():null;
+    const pick=kind=>{
+      let raw;
+      if(custom&&custom[kind]!=null)raw=custom[kind];
+      else{
+        const els=[...document.querySelectorAll(FILTER_SELECTORS[kind])].filter(el=>!el.hasAttribute("data-full-report-scope"));
+        const el=els.find(item=>item.offsetParent!==null)||els[0];
+        if(!el)return [];
+        raw=[...el.selectedOptions].flatMap(option=>[option.value,option.textContent]);
+      }
+      return [...new Set((Array.isArray(raw)?raw:[raw]).map(value=>String(value??"").trim()).filter(value=>value&&!isAllValue(value)))];
+    };
+    return {campaign:pick("campaign"),district:pick("district")};
+  }
+  const filterNote=()=>[ACTIVE.campaign.length?`Campaign: ${ACTIVE.campaign.join(", ")}`:"",ACTIVE.district.length?`District: ${ACTIVE.district.join(", ")}`:""].filter(Boolean).join("  |  ");
+  const filterTag=()=>{const t=[...ACTIVE.campaign,...ACTIVE.district].join("_").replace(/[^A-Za-z0-9]+/g,"_").replace(/^_|_$/g,"").slice(0,60);return t?`_${t}`:""};
+
   function loadScript(src,globalNames){
     const found=globalNames.map(name=>window[name]).find(Boolean);
     if(found)return Promise.resolve(found);
@@ -55,6 +86,7 @@
   function addHeader(slide,pptx,title,subtitle,page,total){
     slide.background={color:"FFFFFF"};
     slide.addText(title,{x:.55,y:.32,w:11.3,h:.58,fontFace:HFONT,fontSize:28,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
+    const note=filterNote();if(note)subtitle=`${subtitle}  |  Filters → ${note}`;
     slide.addText(subtitle,{x:.55,y:.92,w:11.3,h:.32,fontFace:FONT,fontSize:13,color:COLORS.muted,margin:0,fit:"shrink"});
     slide.addShape(pptx.ShapeType.ellipse,{x:12.33,y:.4,w:.42,h:.42,fill:{color:COLORS.orange},line:{color:COLORS.orange}});
     slide.addText(`${page} / ${total}`,{x:11.78,y:7.08,w:1,h:.25,fontFace:FONT,fontSize:10,color:COLORS.muted,align:"right",margin:0});
@@ -100,6 +132,8 @@
   }
 
   function readDashboard(rows){
+    rows=rows.filter(row=>inList(row.campaign,ACTIVE.campaign)&&inList(row.district,ACTIVE.district));
+    if(!rows.some(row=>row.campaign&&row.district))throw new Error(`PMC / Refusal data: no records for the selected filters (${filterNote()||"none"}).`);
     const campaigns=new Map();
     rows.filter(row=>row.campaign&&row.district).forEach(row=>{
       const key=String(row.campaign).trim();
@@ -177,8 +211,9 @@
     if(!matrix)throw new Error("Could not find the South KP UC categorization table.");
     const categories=["Green","Black","ComVI","CIBO/CIM","Unassigned"];
     const campaigns=matrix[0].slice(4).map((label,index)=>({label:String(label??"").trim(),index:index+4,sort:campaignOrder(label)}))
-      .filter(item=>item.label).sort((a,b)=>a.sort-b.sort||a.index-b.index);
-    const rows=matrix.slice(1).filter(row=>String(row[0]??"").trim()&&String(row[2]??"").trim());
+      .filter(item=>item.label&&inList(item.label,ACTIVE.campaign)).sort((a,b)=>a.sort-b.sort||a.index-b.index);
+    if(!campaigns.length)throw new Error(`SKP UC Categorization: no campaign column matches the selected filter (${filterNote()||"none"}).`);
+    const rows=matrix.slice(1).filter(row=>String(row[0]??"").trim()&&String(row[2]??"").trim()&&inList(row[0],ACTIVE.district));
     const series=campaigns.map(campaign=>{
       const counts=Object.fromEntries(categories.map(category=>[category,0]));
       rows.forEach(row=>{
@@ -207,11 +242,11 @@
       cross:getIndex(name=>name.includes("crossborderinfluence")),videos:getIndex(name=>name.includes("videomessagesrecorded"))
     };
     const campaigns=headers.map((label,index)=>({label,index,sort:campaignOrder(label)}))
-      .filter(item=>/^(SNID|NID)\b/i.test(item.label)&&item.sort<Number.MAX_SAFE_INTEGER)
+      .filter(item=>/^(SNID|NID)\b/i.test(item.label)&&item.sort<Number.MAX_SAFE_INTEGER&&inList(item.label,ACTIVE.campaign))
       .sort((a,b)=>a.sort-b.sort||a.index-b.index);
     if(columns.district<0||columns.gender<0||columns.occupation<0||campaigns.length===0)throw new Error("The Influencer Orientation sheet is missing analysis columns.");
     const value=(row,index)=>index<0?"":String(row[index]??"").trim();
-    const data=rows.slice(headerIndex+1).filter(row=>String(row[columns.district]??"").trim()).map(row=>({
+    const data=rows.slice(headerIndex+1).filter(row=>String(row[columns.district]??"").trim()&&inList(row[columns.district],ACTIVE.district)).map(row=>({
       district:value(row,columns.district),gender:value(row,columns.gender)||"Not stated",occupation:value(row,columns.occupation)||"Not stated",
       refusal:value(row,columns.refusal),refusals:number(value(row,columns.refusals)),boycott:value(row,columns.boycott),
       cross:value(row,columns.cross),videos:number(value(row,columns.videos)),
@@ -266,7 +301,7 @@
           const csv=await parseCsv(url.href,`Leftover campaign "${sheet.name}"`);
           return readLeftover(csv.data,csv.meta.fields,sheet.name).rows;
         }));
-        return {leftover:summarizeLeftover(sheets.flat())};
+        return {leftover:summarizeLeftover(sheets.flat().filter(row=>inList(row.campaign,ACTIVE.campaign)&&inList(row.district,ACTIVE.district)))};
       },
       southKp:async()=>({skp:await readSouthKp()}),
       influencer:async()=>{
@@ -281,9 +316,12 @@
   }
 
   function districtTotals(dash){
-    const latest=dash.series[dash.series.length-1],name=latest?latest.campaign:"";
+    const latest=dash.series[dash.series.length-1];
+    const useAll=ACTIVE.campaign.length>0||NO_CAMPAIGN_DISTRICT_MODE==="all";
+    const latestName=latest?latest.campaign:"";
+    const name=useAll?(dash.series.length===1?dash.series[0].campaign:"All campaigns (cumulative)"):latestName;
     const map=new Map();
-    dash.rows.filter(row=>String(row.campaign||"").trim()===name&&row.district).forEach(row=>{
+    dash.rows.filter(row=>(useAll||String(row.campaign||"").trim()===latestName)&&row.district).forEach(row=>{
       const key=String(row.district).trim();
       if(!map.has(key))map.set(key,{district:key,pmcRep:0,pmcCov:0,refRep:0,refCov:0});
       const item=map.get(key);
@@ -298,7 +336,7 @@
     slide.addText("SBC DASHBOARD  |  PROGRAMME INSIGHTS",{x:.8,y:.8,w:8,h:.3,fontFace:FONT,fontSize:13,bold:true,color:"7FB7BE",margin:0});
     slide.addText("Campaign performance",{x:.8,y:1.7,w:10,h:1.0,fontFace:HFONT,fontSize:48,bold:true,color:"FFFFFF",margin:0,fit:"shrink"});
     slide.addText("Coverage, leftover resolution, South KP categorization and influencer orientation",{x:.8,y:2.85,w:9,h:.8,fontFace:FONT,fontSize:20,color:"D6E7EA",margin:0,fit:"shrink"});
-    slide.addText(`Prepared ${new Date().toLocaleDateString()}  |  ${total} slides  |  Data refreshed at export`,{x:.8,y:3.8,w:9,h:.35,fontFace:FONT,fontSize:14,color:"7FB7BE",margin:0});
+    slide.addText(`Prepared ${new Date().toLocaleDateString()}  |  ${total} slides  |  Data refreshed at export${filterNote()?`  |  ${filterNote()}`:""}`,{x:.8,y:3.8,w:9,h:.35,fontFace:FONT,fontSize:14,color:"7FB7BE",margin:0});
     slide.addShape(pptx.ShapeType.ellipse,{x:11.4,y:.8,w:1.1,h:1.1,fill:{color:COLORS.orange},line:{color:COLORS.orange}});
     const cards=[
       {label:"PMC / cluster rows",value:display(data.dashboard.rows.length)},
@@ -458,7 +496,7 @@
     scopes.forEach(key=>{builders[key](pptx,data,total,page);page+=COUNTS[key]});
     const timestamp=new Date().toISOString().replace(/[-:T]/g,"").slice(0,14);
     const suffix=scope==="all"?"All_Pages":scope.replace(/([a-z])([A-Z])/g,"$1_$2");
-    const fileName=`SBC_${suffix}_Analysis_${timestamp}.pptx`;
+    const fileName=`SBC_${suffix}${filterTag()}_Analysis_${timestamp}.pptx`;
     await pptx.writeFile({fileName});
     return fileName;
   }
@@ -545,12 +583,13 @@
     if(!workbook.SheetNames.length)throw new Error(`No Excel sheets were created for ${SCOPE_NAMES[scope]}.`);
     const timestamp=new Date().toISOString().replace(/[-:T]/g,"").slice(0,14);
     const suffix=scope==="all"?"All_Pages":scope.replace(/([a-z])([A-Z])/g,"$1_$2");
-    const fileName=`SBC_${suffix}_Analysis_${timestamp}.xlsx`;
+    const fileName=`SBC_${suffix}${filterTag()}_Analysis_${timestamp}.xlsx`;
     XLSX.writeFile(workbook,fileName);
     return fileName;
   }
 
   async function createReport(scope,format){
+    ACTIVE=readFilters();
     const data=await loadDataForScope(scope,format);
     return format==="xlsx"?createExcel(scope,data):createPowerPoint(scope,data);
   }
