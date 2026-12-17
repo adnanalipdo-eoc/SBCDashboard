@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>South KP UC Categorization | SBC Dashboard</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/shpjs@4.0.4/dist/shp.min.js"></script>
+<style>
+  :root{--bg:#f4f6f9;--card:#fff;--text:#1f2933;--muted:#6b7785;--border:#dde2e8;--primary:#1f4e79}
+  *{box-sizing:border-box}
+  body{margin:0;padding-left:220px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  header{width:calc(100% + 220px);margin-left:-220px;background:var(--primary);color:#fff;padding:14px 24px 14px 244px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+  header h1{margin:0;font-size:1.35rem}
+  header p{margin:2px 0 0;font-size:.85rem;opacity:.85}
+  .source-link{color:#fff;font-size:.9rem;font-weight:600;white-space:nowrap}
+  .site-sidebar{position:fixed;z-index:2000;inset:0 auto 0 0;width:220px;padding:20px 12px;background:#f8f8fc;border-right:1px solid var(--border);box-shadow:2px 0 12px rgba(31,41,51,.08);overflow-y:auto}
+  .site-sidebar nav{display:grid;gap:8px}
+  .side-section-title{margin:5px 6px 0;color:#8993a5;font-size:.68rem;font-weight:800;letter-spacing:.09em}
+  .side-panel{--side-accent:#4f38d1;display:grid;gap:5px;padding:8px;background:#fff;border:1px solid #d9d8eb;border-left:4px solid var(--side-accent);border-radius:12px}
+  .side-panel-export{--side-accent:#2d8272;border-top-color:#c8dfd9;border-right-color:#c8dfd9;border-bottom-color:#c8dfd9}
+  .site-sidebar a,.site-sidebar summary,.site-sidebar button{display:flex;width:100%;min-height:42px;align-items:center;gap:10px;padding:8px 10px;border:1px solid transparent;border-radius:9px;background:#fff;color:var(--text);font:inherit;font-weight:600;text-align:left;text-decoration:none;white-space:nowrap;cursor:pointer}
+  .site-sidebar a:hover,.site-sidebar summary:hover,.site-sidebar button:hover{background:#f2f1ff;border-color:#c8c3f5;color:#4334b1}
+  .site-sidebar a[aria-current="page"]{background:#5429cc;border-color:#5429cc;color:#fff;box-shadow:0 3px 9px rgba(84,41,204,.24)}
+  .site-sidebar .side-icon{flex:0 0 22px;text-align:center;font-size:1.05rem}
+  .site-sidebar .side-caret{margin-left:auto;font-size:1.1rem;line-height:1}
+  .site-sidebar details{min-width:0}
+  .site-sidebar summary{list-style:none}
+  .site-sidebar summary::-webkit-details-marker{display:none}
+  .site-sidebar .side-submenu{display:grid;gap:4px;padding:2px 0 0 28px}
+  .site-sidebar .side-submenu button{min-height:38px;border-color:#c9dfd9;background:#f1f8f6;color:#246f61;font-size:.88rem}
+  .site-sidebar a:focus-visible,.site-sidebar button:focus-visible,.site-sidebar summary:focus-visible{outline:2px solid #1f77b4;outline-offset:2px}
+  .filters{position:sticky;top:0;z-index:1000;display:flex;flex-wrap:wrap;gap:12px;align-items:end;background:var(--card);padding:10px 24px;border-bottom:1px solid var(--border)}
+  .filters label{display:grid;gap:4px;font-size:.8rem;color:var(--muted)}
+  select,input{font:inherit;font-size:.9rem;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--text);min-width:170px}
+  input{min-width:220px}
+  main{padding:18px 24px;max-width:1600px;margin:0 auto}
+  .alert{display:none;margin:0 24px 14px;padding:12px 16px;background:#fde8e8;border:1px solid #f5b5b5;color:#8a1c1c;border-radius:8px}
+  .status{color:var(--muted);font-size:.82rem;margin-left:auto}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:16px}
+  .kpi{background:var(--card);border:1px solid var(--border);border-left:5px solid var(--kpi-color,#1f4e79);border-radius:10px;padding:14px 16px;min-width:0}
+  .kpi .label{font-size:.76rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .kpi .value{font-size:1.8rem;font-weight:700;margin-top:3px;line-height:1.2}
+  .kpi .note{font-size:.82rem;color:var(--muted);margin-top:4px}
+  .panel{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px;min-width:0;margin-bottom:16px}
+  .panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+  .panel h2{margin:0;font-size:1rem}
+  .panel-note{font-size:.8rem;color:var(--muted)}
+  .chartbox{position:relative;height:330px}
+  .analysis-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.9fr);gap:16px;align-items:stretch}
+  .analysis-grid .panel{margin:0}
+  #categoryMap{height:540px;border:1px solid var(--border);border-radius:8px;background:#eef2f5}
+  .map-legend{display:flex;flex-wrap:wrap;gap:8px 14px;padding-top:10px}
+  .legend-item{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--text)}
+  .legend-swatch{width:13px;height:13px;border:1px solid #64748b;border-radius:3px;flex:0 0 13px}
+  .table-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .table-tools select,.table-tools input{min-width:180px}
+  .table-wrap{overflow:auto;max-height:520px;border:1px solid var(--border);border-radius:7px}
+  table{width:100%;border-collapse:collapse;font-size:.86rem}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+  th{position:sticky;top:0;background:#f5f7fa;color:#4b5563;font-size:.75rem;text-transform:uppercase;letter-spacing:.035em;z-index:1}
+  tbody tr:hover{background:#f7f9fc}
+  .category-pill{display:inline-block;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--category-color) 14%,white);border:1px solid color-mix(in srgb,var(--category-color) 38%,white);color:var(--category-color);font-size:.78rem;font-weight:700}
+  .empty-state{padding:26px;text-align:center;color:var(--muted)}
+  footer{text-align:center;color:var(--muted);font-size:.8rem;padding:18px}
+  footer a{color:var(--primary)}
+  @media(max-width:1000px){.analysis-grid{grid-template-columns:1fr}#categoryMap{height:460px}}
+  @media(max-width:700px){
+    body{padding-left:64px}
+    header{width:calc(100% + 64px);margin-left:-64px;padding:14px 16px 14px 84px;align-items:flex-start;flex-direction:column}
+    .source-link{white-space:normal}
+    .site-sidebar{width:64px;padding:16px 6px}
+    .site-sidebar nav{gap:7px}
+    .site-sidebar .side-section-title{display:none}
+    .site-sidebar .side-panel{gap:4px;padding:4px;border:0;background:transparent}
+    .site-sidebar a,.site-sidebar summary,.site-sidebar button{justify-content:center;gap:0;padding:9px 4px}
+    .site-sidebar .side-label,.site-sidebar .side-caret{display:none}
+    .site-sidebar .side-submenu{position:fixed;left:64px;top:125px;width:180px;padding:8px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 4px 14px rgba(31,41,51,.16)}
+    .site-sidebar .side-submenu .side-label{display:inline}
+    .site-sidebar .side-submenu button{justify-content:flex-start;gap:10px;padding:8px 10px}
+    .site-sidebar details:not([open]) .side-submenu{display:none}
+    .filters{padding:10px 14px}
+    .filters label,.filters select,.filters input{width:100%}
+    .status{margin-left:0}
+    main{padding:14px}
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    .kpi{padding:11px}
+    .kpi .value{font-size:1.5rem}
+    .panel{padding:12px}
+    .chartbox{height:300px}
+    #categoryMap{height:400px}
+    .table-tools select,.table-tools input{width:100%}
+  }
+</style>
+</head>
+<body>
+<aside class="site-sidebar" aria-label="Dashboard navigation">
+  <nav>
+    <p class="side-section-title">OVERVIEW</p>
+    <div class="side-panel">
+      <a href="index.html" class="side-link" title="Dashboard"><span class="side-icon" aria-hidden="true">⌂</span><span class="side-label">Dashboard</span></a>
+      <a href="activities.html" class="side-link" title="Activities"><span class="side-icon" aria-hidden="true">▦</span><span class="side-label">Activities</span></a>
+      <a href="leftover.html" class="side-link" title="Leftover"><span class="side-icon" aria-hidden="true">▤</span><span class="side-label">Leftover</span></a>
+      <a href="south-kp.html" class="side-link" aria-current="page" title="South KP UC Categorization"><span class="side-icon" aria-hidden="true">◈</span><span class="side-label">South KP UCs</span></a>
+    </div>
+    <p class="side-section-title">EXPORT DATA</p>
+    <details class="side-panel side-panel-export" open>
+      <summary title="Export filtered data"><span class="side-icon" aria-hidden="true">⇩</span><span class="side-label">Export data</span><span class="side-caret" aria-hidden="true">−</span></summary>
+      <div class="side-submenu">
+        <button id="exportCsv" type="button" disabled><span class="side-icon" aria-hidden="true">▤</span><span class="side-label">Filtered CSV</span></button>
+      </div>
+    </details>
+  </nav>
+</aside>
+<header>
+  <div>
+    <h1>South KP UC Categorization</h1>
+    <p>Campaign-wise Union Council categories across South KP</p>
+  </div>
+  <a class="source-link" href="https://docs.google.com/spreadsheets/d/e/2PACX-1vS9YKOlcfGB2J7dd4Q1UzncP0UU-gOdeBOkmtPa3kiKslcQzDMgdBxnE3vRWk6JVQ/pubhtml" target="_blank" rel="noopener noreferrer">Open categorization source ↗</a>
+</header>
+<div class="filters">
+  <label>Campaign date<select id="campaignFilter" disabled></select></label>
+  <label>District<select id="districtFilter" disabled></select></label>
+  <span id="loadStatus" class="status" role="status" aria-live="polite">Loading campaign categories…</span>
+</div>
+<div id="errorBanner" class="alert" role="alert"></div>
+<main>
+  <section id="kpis" class="kpis" aria-label="Selected campaign category totals">
+    <div class="kpi"><div class="label">Loading source sheet</div><div class="value">…</div></div>
+  </section>
+  <section class="panel">
+    <div class="panel-head">
+      <h2>UC categories across campaigns</h2>
+      <span id="trendNote" class="panel-note">Stacked UC counts · all campaigns</span>
+    </div>
+    <div class="chartbox"><canvas id="campaignChart" aria-label="Category count by campaign" role="img"></canvas></div>
+  </section>
+  <div class="analysis-grid">
+    <section class="panel">
+      <div class="panel-head">
+        <h2 id="mapTitle">South KP UC map</h2>
+        <span id="mappingNote" class="panel-note">Gray means no row in the categorization sheet</span>
+      </div>
+      <div id="categoryMap" role="application" aria-label="South KP map colored by selected UC category"></div>
+      <div id="mapLegend" class="map-legend" aria-label="Map legend"></div>
+    </section>
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Category count by district</h2>
+        <span id="districtNote" class="panel-note"></span>
+      </div>
+      <div class="chartbox"><canvas id="districtChart" aria-label="Category counts by district" role="img"></canvas></div>
+    </section>
+  </div>
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Union Council details</h2>
+      <div class="table-tools">
+        <select id="categoryFilter" aria-label="Filter by category" disabled><option value="">All categories</option></select>
+        <input id="searchFilter" type="search" placeholder="Search district, tehsil or UC" aria-label="Search UC records" disabled>
+      </div>
+    </div>
+    <div id="tableSummary" class="panel-note" aria-live="polite"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>District</th><th>Tehsil</th><th>Union Council</th><th>UC Code</th><th>Category</th></tr></thead>
+        <tbody id="tableBody"><tr><td class="empty-state" colspan="5">Loading data…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<footer>
+  Source: <a href="https://docs.google.com/spreadsheets/d/e/2PACX-1vS9YKOlcfGB2J7dd4Q1UzncP0UU-gOdeBOkmtPa3kiKslcQzDMgdBxnE3vRWk6JVQ/pubhtml" target="_blank" rel="noopener noreferrer">SKP UC Wise Categorization</a>
+  · UC boundaries from <code>data/shp/ucs.zip</code>
+</footer>
+<script>
+const SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vS9YKOlcfGB2J7dd4Q1UzncP0UU-gOdeBOkmtPa3kiKslcQzDMgdBxnE3vRWk6JVQ/pub?output=xlsx";
+const SOUTH_DISTRICTS = new Set(["BANNU","LAKKIMRWT","DIKHAN","WAZIR-N","TANK","WAZIR-S UPPER","WAZIR-S LOWER"]);
+const CATEGORY_ORDER = ["Green","Black","ComVI","CIBO/CIM","Unassigned"];
+const CATEGORY_COLORS = {"GREEN":"#2f9e44","BLACK":"#343a40","COMVI":"#e67700","CIBO/CIM":"#7950f2","UNASSIGNED":"#adb5bd"};
+const EXTRA_COLORS = ["#1971c2","#c2255c","#0b7285","#862e9c","#5c940d"];
+const DISTRICT_LABELS = {"BANNU":"Bannu","DIKHAN":"D.I. Khan","LAKKIMRWT":"Lakki Marwat","TANK":"Tank","WAZIR-N":"North Waziristan","WAZIR-S LOWER":"South Waziristan Lower","WAZIR-S UPPER":"South Waziristan Upper"};
+const $ = id => document.getElementById(id);
+const norm = value => String(value ?? "").trim().toUpperCase().replace(/\s+/g," ");
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+const state = {records:[],campaigns:[],categories:[],districts:[],features:[],mapOnly:[],dataOnly:[],byKey:new Map(),map:null,geoLayer:null,trendChart:null,districtChart:null};
+let xlsxLoad;
+
+function loadXlsx(){
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  if(xlsxLoad)return xlsxLoad;
+  xlsxLoad=new Promise((resolve,reject)=>{
+    const script=document.createElement("script");
+    script.src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+    script.onload=()=>window.XLSX?resolve(window.XLSX):reject(new Error("Excel library loaded without its browser API."));
+    script.onerror=()=>reject(new Error("Could not load the spreadsheet reader."));
+    document.head.appendChild(script);
+  });
+  return xlsxLoad;
+}
+
+function normalizeCode(value){
+  if(value===null||value===undefined||String(value).trim()==="")return "";
+  const numeric=Number(String(value).replace(/,/g,""));
+  return Number.isFinite(numeric)?String(Math.trunc(numeric)):norm(value);
+}
+
+function rowKey(district,code,uc){
+  const id=normalizeCode(code);
+  return norm(district)+"|"+(id?"ID:"+id:"UC:"+norm(uc));
+}
+
+function districtLabel(value){
+  const key=norm(value);
+  return DISTRICT_LABELS[key]||String(value);
+}
+
+function formatCampaignDate(value,XLSX,index){
+  if(typeof value==="number"){
+    const date=XLSX.SSF.parse_date_code(value);
+    if(!date||!date.y||!date.m||!date.d)throw new Error("A campaign header contains an invalid date.");
+    const timestamp=Date.UTC(date.y,date.m-1,date.d);
+    return {key:`${date.y}-${String(date.m).padStart(2,"0")}-${String(date.d).padStart(2,"0")}-${index}`,sort:timestamp,label:new Intl.DateTimeFormat("en",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(timestamp))};
+  }
+  const label=String(value??"").trim();
+  if(!label)throw new Error("A campaign date column is blank.");
+  return {key:`${norm(label)}-${index}`,sort:Number.MAX_SAFE_INTEGER+index,label};
+}
+
+function categoryColor(category){
+  const key=norm(category);
+  if(CATEGORY_COLORS[key])return CATEGORY_COLORS[key];
+  const index=Math.max(0,state.categories.findIndex(item=>norm(item)===key)-CATEGORY_ORDER.length);
+  return EXTRA_COLORS[index%EXTRA_COLORS.length];
+}
+
+function selectedCampaign(){
+  return state.campaigns.find(campaign=>campaign.key===$("campaignFilter").value)||state.campaigns[state.campaigns.length-1];
+}
+
+function categoryFor(record,campaign){
+  return record.values[campaign.valueIndex]||"Unassigned";
+}
+
+function filteredRecords(){
+  const campaign=selectedCampaign();
+  const district=$("districtFilter").value;
+  const category=$("categoryFilter").value;
+  const search=norm($("searchFilter").value);
+  return state.records.filter(record=>{
+    const currentCategory=categoryFor(record,campaign);
+    return (!district||norm(record.district)===district)&&
+      (!category||norm(currentCategory)===category)&&
+      (!search||norm([record.district,record.tehsil,record.uc,record.code].join(" ")).includes(search));
+  });
+}
+
+function renderKpis(campaign){
+  const district=$("districtFilter").value;
+  const rows=state.records.filter(record=>!district||norm(record.district)===district);
+  const total=rows.length;
+  const counts=new Map(state.categories.map(category=>[category,0]));
+  rows.forEach(record=>counts.set(categoryFor(record,campaign),(counts.get(categoryFor(record,campaign))||0)+1));
+  const totalNote=district?`of ${state.records.length} total South KP UCs`:`${state.records.length} total across South KP`;
+  const cards=[{label:"UCs in sheet",value:total,note:totalNote,color:"#1f4e79"}];
+  state.categories.forEach(category=>{
+    const count=counts.get(category)||0;
+    cards.push({label:category,value:count,note:`${total?Math.round(count/total*100):0}% of selected UCs`,color:categoryColor(category)});
+  });
+  $("kpis").innerHTML=cards.map(card=>`<div class="kpi" style="--kpi-color:${card.color}"><div class="label">${escapeHtml(card.label)}</div><div class="value">${card.value.toLocaleString()}</div><div class="note">${escapeHtml(card.note)}</div></div>`).join("");
+}
+
+function buildChartOptions(horizontal){
+  return {
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{position:"bottom"},tooltip:{mode:"index",intersect:false}},
+    scales:{
+      x:{stacked:true,beginAtZero:true,ticks:{precision:0,maxRotation:horizontal?0:45,minRotation:horizontal?0:20},grid:{color:"#e5e9ef"}},
+      y:{stacked:true,beginAtZero:true,ticks:{precision:0},grid:{color:"#e5e9ef"}}
+    }
+  };
+}
+
+function renderCharts(campaign){
+  const selectedDistrict=$("districtFilter").value;
+  const scoped=state.records.filter(record=>!selectedDistrict||norm(record.district)===selectedDistrict);
+  const datasets=state.categories.map(category=>({
+    label:category,
+    data:state.campaigns.map(item=>scoped.filter(record=>norm(categoryFor(record,item))===norm(category)).length),
+    backgroundColor:categoryColor(category),
+    borderWidth:0
+  }));
+  if(state.trendChart)state.trendChart.destroy();
+  state.trendChart=new Chart($("campaignChart"),{
+    type:"bar",
+    data:{labels:state.campaigns.map(item=>item.label),datasets},
+    options:{...buildChartOptions(false),scales:{x:{stacked:true,ticks:{maxRotation:35,minRotation:25},grid:{display:false}},y:{stacked:true,beginAtZero:true,ticks:{precision:0},title:{display:true,text:"Number of UCs"}}}}
+  });
+  const districtNames=selectedDistrict?state.districts.filter(name=>norm(name)===selectedDistrict):state.districts;
+  const districtData=state.categories.map(category=>({
+    label:category,
+    data:districtNames.map(name=>state.records.filter(record=>norm(record.district)===norm(name)&&norm(categoryFor(record,campaign))===norm(category)).length),
+    backgroundColor:categoryColor(category),
+    borderWidth:0
+  }));
+  if(state.districtChart)state.districtChart.destroy();
+  state.districtChart=new Chart($("districtChart"),{
+    type:"bar",
+    data:{labels:districtNames.map(districtLabel),datasets:districtData},
+    options:{...buildChartOptions(true),indexAxis:"y",scales:{x:{stacked:true,beginAtZero:true,ticks:{precision:0},title:{display:true,text:"Number of UCs"}},y:{stacked:true,grid:{display:false}}}}
+  });
+  $("trendNote").textContent=selectedDistrict?`All campaigns · ${districtLabel(selectedDistrict)}`:"All campaigns · all South KP districts";
+  $("districtNote").textContent=campaign.label;
+}
+
+function recordForFeature(feature){
+  const properties=feature.properties||{};
+  return state.byKey.get(rowKey(properties.District,properties["UC Code"],properties.UC))||null;
+}
+
+function featureStyle(feature){
+  const properties=feature.properties||{};
+  const record=recordForFeature(feature);
+  const selectedDistrict=$("districtFilter").value;
+  const dim=selectedDistrict&&norm(properties.District)!==selectedDistrict;
+  const category=record?categoryFor(record,selectedCampaign()):"";
+  return {
+    color:dim?"#b8c2ce":"#64748b",
+    weight:dim?0.6:0.9,
+    opacity:dim?0.55:0.9,
+    fillColor:category?categoryColor(category):"#cbd5e1",
+    fillOpacity:dim?(record?0.12:0.06):(record?0.78:0.35)
+  };
+}
+
+function featureTooltip(feature){
+  const properties=feature.properties||{};
+  const record=recordForFeature(feature);
+  const campaign=selectedCampaign();
+  const category=record?categoryFor(record,campaign):"No sheet entry";
+  return `<strong>${escapeHtml(properties.UC||"Unknown UC")}</strong><br>${escapeHtml(districtLabel(properties.District||""))}<br>${escapeHtml(properties.Tehsils||"")}<br><b>${escapeHtml(campaign.label)}:</b> ${escapeHtml(category)}`;
+}
+
+function renderMap(campaign,fitDistrict){
+  if(!state.geoLayer)return;
+  state.geoLayer.setStyle(featureStyle);
+  state.geoLayer.eachLayer(layer=>layer.setTooltipContent(featureTooltip(layer.feature)));
+  if(fitDistrict){
+    const selected=$("districtFilter").value;
+    const features=selected?state.features.filter(feature=>norm(feature.properties.District)===selected):state.features;
+    if(features.length){
+      const bounds=L.geoJSON(features).getBounds();
+      if(bounds.isValid())state.map.fitBounds(bounds,{padding:[16,16],maxZoom:selected?9:8});
+    }
+  }
+  $("mapTitle").textContent=`UC categories · ${campaign.label}`;
+  const counts=new Map(state.categories.map(category=>[category,0]));
+  state.records.filter(record=>!$("districtFilter").value||norm(record.district)===$("districtFilter").value)
+    .forEach(record=>counts.set(categoryFor(record,campaign),(counts.get(categoryFor(record,campaign))||0)+1));
+  const mapOnlyCount=state.mapOnly.filter(feature=>!$("districtFilter").value||norm(feature.properties.District)===$("districtFilter").value).length;
+  const items=state.categories.map(category=>`<span class="legend-item"><i class="legend-swatch" style="background:${categoryColor(category)}"></i>${escapeHtml(category)} (${counts.get(category)||0})</span>`);
+  items.push(`<span class="legend-item"><i class="legend-swatch" style="background:#cbd5e1"></i>No sheet entry (${mapOnlyCount})</span>`);
+  $("mapLegend").innerHTML=items.join("");
+  $("mappingNote").textContent=state.dataOnly.length
+    ?`${state.mapOnly.length} map UCs not listed; ${state.dataOnly.length} sheet UCs without a boundary`
+    :`${state.mapOnly.length} map UCs have no category row`;
+}
+
+function renderTable(campaign){
+  const records=filteredRecords();
+  const district=$("districtFilter").value;
+  const category=$("categoryFilter").value;
+  const available=state.records.filter(record=>
+    (!district||norm(record.district)===district)&&
+    (!category||norm(categoryFor(record,campaign))===category)
+  ).length;
+  $("tableSummary").textContent=`Showing ${records.length.toLocaleString()} of ${available.toLocaleString()} matching UCs · ${campaign.label}`;
+  if(!records.length){
+    $("tableBody").innerHTML='<tr><td class="empty-state" colspan="5">No UCs match these filters.</td></tr>';
+    return;
+  }
+  $("tableBody").innerHTML=records.map(record=>{
+    const category=categoryFor(record,campaign);
+    return `<tr><td>${escapeHtml(districtLabel(record.district))}</td><td>${escapeHtml(record.tehsil)}</td><td>${escapeHtml(record.uc)}</td><td>${escapeHtml(record.code)}</td><td><span class="category-pill" style="--category-color:${categoryColor(category)}">${escapeHtml(category)}</span></td></tr>`;
+  }).join("");
+}
+
+function renderAll(fitDistrict){
+  const campaign=selectedCampaign();
+  if(!campaign)return;
+  renderKpis(campaign);
+  renderCharts(campaign);
+  renderMap(campaign,fitDistrict);
+  renderTable(campaign);
+}
+
+function csvCell(value){
+  const text=String(value??"");
+  return `"${text.replace(/"/g,'""')}"`;
+}
+
+function exportFilteredCsv(){
+  const campaign=selectedCampaign();
+  const rows=filteredRecords();
+  const output=[["Campaign Date","District","Tehsil","UC","UC Code","Category"].map(csvCell).join(",")];
+  rows.forEach(record=>output.push([campaign.label,districtLabel(record.district),record.tehsil,record.uc,record.code,categoryFor(record,campaign)].map(csvCell).join(",")));
+  const blob=new Blob(["\ufeff"+output.join("\r\n")],{type:"text/csv;charset=utf-8"});
+  const link=document.createElement("a");
+  link.href=URL.createObjectURL(blob);
+  link.download=`South_KP_UC_Categories_${campaign.key.replace(/[^A-Za-z0-9-]/g,"_")}.csv`;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+
+async function loadGeo(){
+  const url=new URL("data/shp/ucs.zip",location.href).href;
+  const data=await shp(url);
+  const collection=Array.isArray(data)?data[0]:data;
+  if(!collection||!Array.isArray(collection.features))throw new Error("The UC boundary file did not contain map features.");
+  return collection.features.filter(feature=>SOUTH_DISTRICTS.has(norm(feature.properties?.District)));
+}
+
+async function loadCategoryWorkbook(XLSX){
+  const response=await fetch(SHEET_URL,{cache:"no-store"});
+  if(!response.ok)throw new Error(`The shared workbook returned HTTP ${response.status}.`);
+  const workbook=XLSX.read(await response.arrayBuffer(),{type:"array"});
+  let matrix=null;
+  for(const name of workbook.SheetNames){
+    const candidate=XLSX.utils.sheet_to_json(workbook.Sheets[name],{header:1,raw:true,defval:""});
+    const header=(candidate[0]||[]).slice(0,4).map(norm);
+    if(header.join("|")==="DISTRICT|TEHSIL|UC|UC CODE"){matrix=candidate;break}
+  }
+  if(!matrix)throw new Error("Could not find a sheet with District, Tehsil, UC and UC Code columns.");
+  const headers=matrix[0];
+  const campaignColumns=headers.slice(4).map((value,index)=>{
+    const date=formatCampaignDate(value,XLSX,index);
+    return {...date,column:index+4,valueIndex:index};
+  }).sort((a,b)=>a.sort-b.sort||a.valueIndex-b.valueIndex);
+  if(!campaignColumns.length)throw new Error("The workbook has no campaign category columns.");
+  const records=matrix.slice(1).filter(row=>String(row[0]??"").trim()&&String(row[2]??"").trim())
+    .map(row=>({
+      district:String(row[0]).trim(),
+      tehsil:String(row[1]??"").trim(),
+      uc:String(row[2]).trim(),
+      code:normalizeCode(row[3]),
+      values:headers.slice(4).map((_,index)=>String(row[index+4]??"").trim())
+    }))
+    .filter(record=>SOUTH_DISTRICTS.has(norm(record.district)));
+  if(!records.length)throw new Error("The workbook contains no South KP UC rows.");
+  const keys=new Set();
+  records.forEach(record=>{
+    const key=rowKey(record.district,record.code,record.uc);
+    if(keys.has(key))throw new Error(`Duplicate UC code found for ${record.uc} in ${record.district}.`);
+    keys.add(key);
+  });
+  return {records,campaigns:campaignColumns};
+}
+
+function populateFilters(){
+  $("campaignFilter").innerHTML=state.campaigns.map(campaign=>`<option value="${escapeHtml(campaign.key)}">${escapeHtml(campaign.label)}</option>`).join("");
+  $("campaignFilter").value=state.campaigns[state.campaigns.length-1].key;
+  $("districtFilter").innerHTML='<option value="">All South KP districts</option>'+state.districts.map(name=>`<option value="${escapeHtml(norm(name))}">${escapeHtml(districtLabel(name))}</option>`).join("");
+  $("categoryFilter").innerHTML='<option value="">All categories</option>'+state.categories.map(category=>`<option value="${escapeHtml(norm(category))}">${escapeHtml(category)}</option>`).join("");
+  ["campaignFilter","districtFilter","categoryFilter","searchFilter"].forEach(id=>$(id).disabled=false);
+  $("exportCsv").disabled=false;
+}
+
+function initializeMap(){
+  state.map=L.map("categoryMap",{scrollWheelZoom:false}).setView([32.1,70.5],7);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"&copy; OpenStreetMap contributors"}).addTo(state.map);
+  state.geoLayer=L.geoJSON(state.features,{
+    style:featureStyle,
+    onEachFeature:(feature,layer)=>layer.bindTooltip(()=>featureTooltip(feature),{sticky:true,direction:"top"})
+  }).addTo(state.map);
+  L.control.scale({metric:true,imperial:false}).addTo(state.map);
+}
+
+async function initialize(){
+  try{
+    $("loadStatus").textContent="Loading the shared workbook and UC boundaries…";
+    const XLSX=await loadXlsx();
+    const [sheet,features]=await Promise.all([loadCategoryWorkbook(XLSX),loadGeo()]);
+    state.records=sheet.records;
+    state.campaigns=sheet.campaigns;
+    state.features=features;
+    state.districts=[...new Map(state.records.map(record=>[norm(record.district),record.district])).values()].sort((a,b)=>districtLabel(a).localeCompare(districtLabel(b)));
+    state.records.forEach(record=>state.byKey.set(rowKey(record.district,record.code,record.uc),record));
+    const featureKeys=new Set(state.features.map(feature=>rowKey(feature.properties.District,feature.properties["UC Code"],feature.properties.UC)));
+    state.mapOnly=state.features.filter(feature=>!state.byKey.has(rowKey(feature.properties.District,feature.properties["UC Code"],feature.properties.UC)));
+    state.dataOnly=state.records.filter(record=>!featureKeys.has(rowKey(record.district,record.code,record.uc)));
+    const categoriesFound=new Set(state.records.flatMap(record=>record.values.map(value=>value||"Unassigned")));
+    state.categories=[...CATEGORY_ORDER.filter(category=>categoriesFound.has(category)),...([...categoriesFound].filter(category=>!CATEGORY_ORDER.includes(category)).sort((a,b)=>a.localeCompare(b)))];
+    populateFilters();
+    initializeMap();
+    renderAll(true);
+    $("loadStatus").textContent=`Loaded ${state.records.length.toLocaleString()} South KP UCs across ${state.campaigns.length} campaign dates.`;
+  }catch(error){
+    console.error("South KP categorization dashboard failed to load",error);
+    $("errorBanner").textContent=`Could not load the South KP categorization dashboard: ${error.message||error}`;
+    $("errorBanner").style.display="block";
+    $("loadStatus").textContent="Data could not be loaded.";
+  }
+}
+
+$("campaignFilter").addEventListener("change",()=>renderAll(false));
+$("districtFilter").addEventListener("change",()=>renderAll(true));
+$("categoryFilter").addEventListener("change",()=>renderTable(selectedCampaign()));
+$("searchFilter").addEventListener("input",()=>renderTable(selectedCampaign()));
+$("exportCsv").addEventListener("click",exportFilteredCsv);
+initialize();
+</script>
+</body>
+</html>
