@@ -26,27 +26,37 @@
   .export-btn{font:inherit;font-size:.9rem;font-weight:600;padding:9px 14px;border:0;border-radius:6px;background:#fff;color:var(--primary);cursor:pointer;white-space:nowrap;text-decoration:none}
   .export-btn:disabled{opacity:.65;cursor:wait}
   .export-status{font-size:.8rem}
-  .site-sidebar{position:fixed;z-index:2000;inset:0 auto 0 0;width:220px;padding:20px 12px;background:#fff;border-right:1px solid var(--border);
+  .site-sidebar{position:fixed;z-index:2000;inset:0 auto 0 0;width:220px;padding:20px 12px;background:#f8f8fc;border-right:1px solid var(--border);
     box-shadow:2px 0 12px rgba(31,41,51,.08);overflow-y:auto}
-  .site-sidebar nav{display:grid;gap:5px}
-  .site-sidebar a,.site-sidebar summary,.site-sidebar button{display:flex;width:100%;min-height:42px;align-items:center;gap:12px;padding:9px 10px;border:0;border-radius:8px;background:transparent;
+  .site-sidebar nav{display:grid;gap:8px}
+  .side-section-title{margin:5px 6px 0;color:#8993a5;font-size:.68rem;font-weight:800;letter-spacing:.09em}
+  .side-panel{--side-accent:#4f38d1;display:grid;gap:5px;padding:8px;background:#fff;border:1px solid #d9d8eb;border-left:4px solid var(--side-accent);border-radius:12px}
+  .side-panel-export{--side-accent:#2d8272;border-top-color:#c8dfd9;border-right-color:#c8dfd9;border-bottom-color:#c8dfd9}
+  .site-sidebar a,.site-sidebar summary,.site-sidebar button{display:flex;width:100%;min-height:42px;align-items:center;gap:10px;padding:8px 10px;border:1px solid transparent;border-radius:9px;background:#fff;
     color:var(--text);font:inherit;font-weight:600;text-align:left;text-decoration:none;white-space:nowrap;cursor:pointer}
-  .site-sidebar a:hover,.site-sidebar summary:hover,.site-sidebar button:hover,.site-sidebar a[aria-current="page"]{background:#e8f0f7;color:var(--primary)}
+  .site-sidebar a:hover,.site-sidebar summary:hover,.site-sidebar button:hover{background:#f2f1ff;border-color:#c8c3f5;color:#4334b1}
+  .site-sidebar a[aria-current="page"]{background:#5429cc;border-color:#5429cc;color:#fff;box-shadow:0 3px 9px rgba(84,41,204,.24)}
   .site-sidebar .side-icon{flex:0 0 22px;text-align:center;font-size:1.05rem}
+  .site-sidebar .side-caret{margin-left:auto;font-size:1.1rem;line-height:1}
   .site-sidebar details{min-width:0}
   .site-sidebar summary{list-style:none}
   .site-sidebar summary::-webkit-details-marker{display:none}
-  .site-sidebar .side-submenu{display:grid;gap:3px;padding:2px 0 3px 34px}
-  .site-sidebar .side-submenu button{min-height:38px;font-size:.88rem}
+  .site-sidebar .side-submenu{display:grid;gap:4px;padding:2px 0 0 28px}
+  .site-sidebar .side-submenu button{min-height:38px;border-color:#c9dfd9;background:#f1f8f6;color:#246f61;font-size:.88rem}
   .site-sidebar:focus-visible,.site-sidebar a:focus-visible,.site-sidebar button:focus-visible,.site-sidebar summary:focus-visible{outline:2px solid #1f77b4;outline-offset:2px}
   @media(max-width:700px){
     body{padding-left:64px}
     header{width:calc(100% + 64px);margin-left:-64px;padding-left:84px;align-items:flex-start;flex-direction:column}
     .header-actions{flex-wrap:wrap}
     .site-sidebar{width:64px;padding:16px 6px}
-    .site-sidebar a,.site-sidebar summary,.site-sidebar button{justify-content:center;gap:0;padding:9px 6px}
-    .site-sidebar .side-label{display:none}
-    .site-sidebar .side-submenu{position:fixed;left:64px;top:125px;width:170px;padding:8px;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 14px rgba(31,41,51,.16)}
+    .site-sidebar nav{gap:7px}
+    .site-sidebar .side-section-title{display:none}
+    .site-sidebar .side-panel{gap:4px;padding:4px;border:0;background:transparent}
+    .site-sidebar a,.site-sidebar summary,.site-sidebar button{justify-content:center;gap:0;padding:9px 4px}
+    .site-sidebar .side-label,.site-sidebar .side-caret{display:none}
+    .site-sidebar .side-submenu{position:fixed;left:64px;top:125px;width:180px;padding:8px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 4px 14px rgba(31,41,51,.16)}
+    .site-sidebar .side-submenu .side-label{display:inline}
+    .site-sidebar .side-submenu button{justify-content:flex-start;gap:10px;padding:8px 10px}
     .site-sidebar details:not([open]) .side-submenu{display:none}
   }
   .filters{position:sticky;top:0;z-index:1000;display:flex;flex-wrap:wrap;gap:12px;align-items:center;
@@ -103,14 +113,18 @@
 
 <aside class="site-sidebar" aria-label="Dashboard navigation">
   <nav>
-    <a href="index.html" aria-current="page" title="Dashboard"><span class="side-icon" aria-hidden="true">📊</span><span class="side-label">Dashboard</span></a>
-    <a href="activities.html" title="Activities"><span class="side-icon" aria-hidden="true">🗂️</span><span class="side-label">Activities</span></a>
-    <a href="leftover.html" title="Leftover"><span class="side-icon" aria-hidden="true">📋</span><span class="side-label">Leftover</span></a>
-    <details open>
-      <summary title="Export"><span class="side-icon" aria-hidden="true">⇩</span><span class="side-label">Export</span></summary>
+    <p class="side-section-title">OVERVIEW</p>
+    <div class="side-panel">
+      <a href="index.html" class="side-link" aria-current="page" title="Dashboard"><span class="side-icon" aria-hidden="true">⌂</span><span class="side-label">Dashboard</span></a>
+      <a href="activities.html" class="side-link" title="Activities"><span class="side-icon" aria-hidden="true">▦</span><span class="side-label">Activities</span></a>
+      <a href="leftover.html" class="side-link" title="Leftover"><span class="side-icon" aria-hidden="true">▤</span><span class="side-label">Leftover</span></a>
+    </div>
+    <p class="side-section-title">EXPORT DATA</p>
+    <details class="side-panel side-panel-export" open>
+      <summary title="Export data"><span class="side-icon" aria-hidden="true">⇩</span><span class="side-label">Export data</span><span class="side-caret" aria-hidden="true">−</span></summary>
       <div class="side-submenu">
-        <button class="export-btn" id="exportPptx" type="button">PowerPoint</button>
-        <button class="export-btn" id="exportExcel" type="button">Excel</button>
+        <button class="export-btn" id="exportPptx" type="button"><span class="side-icon" aria-hidden="true">▧</span><span class="side-label">PowerPoint</span></button>
+        <button class="export-btn" id="exportExcel" type="button"><span class="side-icon" aria-hidden="true">▦</span><span class="side-label">Excel</span></button>
       </div>
     </details>
   </nav>
