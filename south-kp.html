@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>South KP UC Categorization | SBC Dashboard</title>
+<title>SKP UC Categorization | SBC Dashboard</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -100,10 +100,10 @@
   <nav>
     <p class="side-section-title">OVERVIEW</p>
     <div class="side-panel">
-      <a href="index.html" class="side-link" title="Dashboard"><span class="side-icon" aria-hidden="true">⌂</span><span class="side-label">Dashboard</span></a>
+      <a href="index.html" class="side-link" title="PMC and Refusal Clusters"><span class="side-icon" aria-hidden="true">⌂</span><span class="side-label">PMC and Refusal Clusters</span></a>
       <a href="activities.html" class="side-link" title="Activities"><span class="side-icon" aria-hidden="true">▦</span><span class="side-label">Activities</span></a>
       <a href="leftover.html" class="side-link" title="Leftover"><span class="side-icon" aria-hidden="true">▤</span><span class="side-label">Leftover</span></a>
-      <a href="south-kp.html" class="side-link" aria-current="page" title="South KP UC Categorization"><span class="side-icon" aria-hidden="true">◈</span><span class="side-label">South KP UCs</span></a>
+      <a href="south-kp.html" class="side-link" aria-current="page" title="SKP UC Categorization"><span class="side-icon" aria-hidden="true">◈</span><span class="side-label">SKP UC Categorization</span></a>
     </div>
     <p class="side-section-title">EXPORT DATA</p>
     <details class="side-panel side-panel-export" open>
@@ -116,13 +116,13 @@
 </aside>
 <header>
   <div>
-    <h1>South KP UC Categorization</h1>
+    <h1>SKP UC Categorization</h1>
     <p>Campaign-wise Union Council categories across South KP</p>
   </div>
   <a class="source-link" href="https://docs.google.com/spreadsheets/d/e/2PACX-1vS9YKOlcfGB2J7dd4Q1UzncP0UU-gOdeBOkmtPa3kiKslcQzDMgdBxnE3vRWk6JVQ/pubhtml" target="_blank" rel="noopener noreferrer">Open categorization source ↗</a>
 </header>
 <div class="filters">
-  <label>Campaign date<select id="campaignFilter" disabled></select></label>
+  <label>Campaign Name<select id="campaignFilter" disabled></select></label>
   <label>District<select id="districtFilter" disabled></select></label>
   <span id="loadStatus" class="status" role="status" aria-live="polite">Loading campaign categories…</span>
 </div>
@@ -223,7 +223,7 @@ function formatCampaignDate(value,XLSX,index){
     const date=XLSX.SSF.parse_date_code(value);
     if(!date||!date.y||!date.m||!date.d)throw new Error("A campaign header contains an invalid date.");
     const timestamp=Date.UTC(date.y,date.m-1,date.d);
-    return {key:`${date.y}-${String(date.m).padStart(2,"0")}-${String(date.d).padStart(2,"0")}-${index}`,sort:timestamp,label:new Intl.DateTimeFormat("en",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(timestamp))};
+    return {key:`${date.y}-${String(date.m).padStart(2,"0")}-${String(date.d).padStart(2,"0")}-${index}`,sort:timestamp,label:new Intl.DateTimeFormat("en",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(timestamp))};
   }
   const label=String(value??"").trim();
   if(!label)throw new Error("A campaign date column is blank.");
@@ -265,7 +265,7 @@ function renderKpis(campaign){
   const counts=new Map(state.categories.map(category=>[category,0]));
   rows.forEach(record=>counts.set(categoryFor(record,campaign),(counts.get(categoryFor(record,campaign))||0)+1));
   const totalNote=district?`of ${state.records.length} total South KP UCs`:`${state.records.length} total across South KP`;
-  const cards=[{label:"UCs in sheet",value:total,note:totalNote,color:"#1f4e79"}];
+  const cards=[{label:"Total UCs",value:total,note:totalNote,color:"#1f4e79"}];
   state.categories.forEach(category=>{
     const count=counts.get(category)||0;
     cards.push({label:category,value:count,note:`${total?Math.round(count/total*100):0}% of selected UCs`,color:categoryColor(category)});
@@ -405,7 +405,7 @@ function csvCell(value){
 function exportFilteredCsv(){
   const campaign=selectedCampaign();
   const rows=filteredRecords();
-  const output=[["Campaign Date","District","Tehsil","UC","UC Code","Category"].map(csvCell).join(",")];
+  const output=[["Campaign Name","District","Tehsil","UC","UC Code","Category"].map(csvCell).join(",")];
   rows.forEach(record=>output.push([campaign.label,districtLabel(record.district),record.tehsil,record.uc,record.code,categoryFor(record,campaign)].map(csvCell).join(",")));
   const blob=new Blob(["\ufeff"+output.join("\r\n")],{type:"text/csv;charset=utf-8"});
   const link=document.createElement("a");
