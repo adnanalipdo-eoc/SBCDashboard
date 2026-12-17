@@ -71,11 +71,12 @@
   }
 
   function addEditableChart(slide,pptx,type,title,labels,series,box,options){
+    const {horizontal,stacked,colors:customColors,...chartOptions}=options||{};
     slide.addText(title,{x:box.x,y:box.y,w:box.w,h:.2,fontFace:"Aptos",fontSize:9,bold:true,color:"1F2933",margin:0,fit:"shrink"});
     const chartData=series.map(item=>({name:item.name,labels,values:item.values}));
     slide.addChart(type,chartData,{
       x:box.x,y:box.y+.22,w:box.w,h:box.h-.22,
-      chartColors:series.map(item=>item.color),
+      chartColors:customColors||series.map(item=>item.color),
       showLegend:series.length>1,legendPos:"b",legendFontFace:"Aptos",legendFontSize:7,
       catAxisLabelFontFace:"Aptos",catAxisLabelFontSize:7,catAxisLabelColor:"526171",
       catAxisLineColor:COLORS.border,catAxisLineSize:1,catAxisMajorTickMark:"none",
@@ -83,8 +84,8 @@
       valAxisMinVal:0,valAxisLineColor:COLORS.border,valAxisMajorTickMark:"none",
       valGridLine:{color:COLORS.border,size:.5,style:"solid"},
       showTitle:false,showValue:false,
-      ...(type===pptx.ChartType.bar?{barDir:options&&options.horizontal?"bar":"col",barGrouping:options&&options.stacked?"stacked":"clustered"}:{}),
-      ...(options||{})
+      ...(type===pptx.ChartType.bar?{barDir:horizontal?"bar":"col",barGrouping:stacked?"stacked":"clustered"}:{}),
+      ...chartOptions
     });
   }
 
@@ -405,7 +406,7 @@
     ],{x:.55,y:2.05,w:6.0,h:4.78},{});
     addEditableChart(slide,pptx,pptx.ChartType.doughnut,"Gender distribution",influencer.gender.map(item=>item[0]),[
       {name:"Influencers",values:influencer.gender.map(item=>item[1]),color:COLORS.blue}
-    ],{x:6.82,y:2.05,w:5.96,h:4.78},{showLegend:true});
+    ],{x:6.82,y:2.05,w:5.96,h:4.78},{showLegend:true,colors:[COLORS.blue,"D63384","ADB5BD"]});
     addFooter(slide,"Analysis excludes personal names, phone numbers and addresses from the source sheet.");
 
     const profile=pptx.addSlide();
