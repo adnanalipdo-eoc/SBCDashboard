@@ -316,6 +316,20 @@ function aggregate(rows, keyFn){
 /* ===========================================================
    MULTI-SELECT FILTER
    =========================================================== */
+/* Shared key so the Campaign filter survives navigating to another
+   dashboard page and back, until the user changes it themselves. */
+const CAMPAIGN_FILTER_KEY = "sbcDashboard.campaignFilter";
+function saveCampaignFilter(){
+  try { localStorage.setItem(CAMPAIGN_FILTER_KEY, JSON.stringify([...S.campaigns])); }
+  catch(e){ /* storage unavailable (e.g. private browsing) - ignore */ }
+}
+function loadCampaignFilter(){
+  try {
+    const raw = localStorage.getItem(CAMPAIGN_FILTER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch(e){ return null; }
+}
+
 function buildMS(el, label, items, set, onChange){
   el.className = "ms";
   el.innerHTML = '<button type="button" class="ms-btn"></button><div class="ms-panel"></div>';
@@ -1119,10 +1133,15 @@ document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () =>
       if (key && !districts.has(key)) districts.set(key, name);
     });
     S.allDistricts = [...districts.values()].sort();
-    S.allCampaigns.forEach(x => S.campaigns.add(x));
+
+    // Restore the Campaign filter the user last picked, if any of those
+    // campaigns still exist in the current data; otherwise default to all.
+    const savedCampaigns = (loadCampaignFilter() || []).filter(x => S.allCampaigns.includes(x));
+    if (savedCampaigns.length) savedCampaigns.forEach(x => S.campaigns.add(x));
+    else S.allCampaigns.forEach(x => S.campaigns.add(x));
     S.allDistricts.forEach(x => S.districts.add(x));
 
-    buildMS($("msCampaign"), "Campaign", S.allCampaigns, S.campaigns, render);
+    buildMS($("msCampaign"), "Campaign", S.allCampaigns, S.campaigns, () => { saveCampaignFilter(); render(); });
     buildMS($("msDistrict"), "District", S.allDistricts, S.districts, render);
 
     ["selDPmc", "selDRef"].forEach(id => $(id).addEventListener("change", render));
