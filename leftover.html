@@ -258,6 +258,7 @@ function secHTML(s){const k=s.k;return `<section class="sec"><h3>${s.t}</h3>
 <div class="cards" id="${k}-cards"></div>
 <div class="two"><div class="panel"><h2>District and UC wise map</h2><div class="map" id="${k}-map"></div></div>
 <div class="panel"><h2>District wise summary</h2><div class="tw tall"><table id="${k}-tab"></table></div></div></div>
+<div class="panel" style="margin-bottom:14px"><h2>Campaign-wise Status Trend</h2><div class="box"><canvas id="${k}-trend"></canvas></div></div>
 <div class="three"><div class="panel"><h2>Status</h2><div class="box"><canvas id="${k}-st"></canvas></div></div>
 <div class="panel"><h2>Reason in detail</h2><div class="box"><canvas id="${k}-rs"></canvas></div></div>
 <div class="panel"><h2>District wise target, covered and still missed</h2><div class="box" id="${k}-dbox"><canvas id="${k}-ds"></canvas></div></div></div>
@@ -285,8 +286,24 @@ function render(){
   $('#cnt').textContent=fmt(cur.length)+' of '+fmt(all.length)+' records shown.';
   SEC.forEach(s=>renderSec(s,cur.filter(r=>r.sec===s.k)));
 }
+function renderCampaignStatusTrend(sectionKey){
+  const campaigns=[...new Set(all.map(r=>r.camp).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const D=$('#fd').value,ST=$('#fs').value,R=$('#fr').value;
+  const base=all.filter(r=>r.sec===sectionKey&&(!D||r.dist===D)&&(!ST||r.status===ST)&&(!R||r.reason===R));
+  const statuses=['Resolved','Partially Resolved','Not Resolved'];
+  const data=statuses.map(status=>({
+    label:status,
+    data:campaigns.map(campaign=>base.filter(r=>r.camp===campaign&&r.status===status).length),
+    backgroundColor:COL[status],
+    borderColor:COL[status],
+    borderWidth:1
+  }));
+  const id=sectionKey+'-trend';
+  mk(id,'bar',campaigns,data,{st:true,ticks:{precision:0}});
+}
 function renderSec(s,rows){
   const k=s.k,S=(f,a=rows)=>a.reduce((x,r)=>x+r[f],0);
+  renderCampaignStatusTrend(k);
   const ok=rows.filter(r=>r.status==='Resolved'||r.status==='Partially Resolved'),nr=rows.filter(r=>r.status==='Not Resolved');
   const pendingMissed=Math.max(0,S('t',nr)-S('c',nr));
   const cd=(l,v,sub)=>`<div class="card"><span>${l}</span><b>${v}</b><small>${sub||'&nbsp;'}</small></div>`;

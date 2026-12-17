@@ -171,6 +171,11 @@
       <div class="card"><h3>Top 5 Districts with PMCs</h3><div class="chartbox"><canvas id="chTopPmc"></canvas></div></div>
       <div class="card"><h3>Top 5 Districts with Refusal Clusters</h3><div class="chartbox"><canvas id="chTopRef"></canvas></div></div>
     </div>
+    <div class="card" style="margin-bottom:16px">
+      <h3>Campaign-wise Coverage Trend (%)</h3>
+      <p style="margin:0 0 10px;color:#64748b;font-size:.82rem">Shows PMC and refusal-cluster coverage across campaigns for the selected districts.</p>
+      <div class="chartbox"><canvas id="chCampaignTrend"></canvas></div>
+    </div>
   </div>
 
   <!-- District maps -->
@@ -388,6 +393,39 @@ function drawBar(id, labels, datasets, horizontal){
     }
   });
 }
+function renderCampaignTrend(){
+  const c = CONFIG.csvCols;
+  const campaigns = orderedCampaigns().filter(name => S.campaigns.has(name));
+  const trend = campaigns.map(campaign => {
+    const rows = filteredRows().filter(r => norm(r[c.campaign]) === norm(campaign));
+    const sum = key => rows.reduce((total, r) => total + r[key], 0);
+    return {
+      label: campaignLabel(campaign),
+      pmcPct: pct(sum("pmcCov"), sum("pmcRep")),
+      refPct: pct(sum("refBrk"), sum("refRep")),
+      hasData: rows.length > 0
+    };
+  });
+  if (charts.chCampaignTrend) charts.chCampaignTrend.destroy();
+  charts.chCampaignTrend = new Chart($("chCampaignTrend"), {
+    type: "line",
+    data: {
+      labels: trend.map(x => x.label),
+      datasets: [
+        { label: "PMC coverage %", data: trend.map(x => x.hasData ? x.pmcPct : null), borderColor: "#159579", backgroundColor: "#159579", tension: .25, pointRadius: 4 },
+        { label: "Refusal cluster coverage %", data: trend.map(x => x.hasData ? x.refPct : null), borderColor: "#7a62cc", backgroundColor: "#7a62cc", tension: .25, pointRadius: 4 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: true, position: "bottom" }, datalabels: { display: true, formatter: v => v == null ? "" : v + "%", align: "top", color: "#17212B" } },
+      scales: {
+        x: { ticks: { autoSkip: true, maxRotation: 45 }, grid: { display: false } },
+        y: { beginAtZero: true, max: 100, ticks: { callback: v => v + "%" }, grid: { color: "#e8eef5" } }
+      }
+    }
+  });
+}
 function renderCharts(dAgg){
   const rows = [...dAgg.entries()].map(([name, o]) => ({ name, ...o }));
 
@@ -410,6 +448,7 @@ function renderCharts(dAgg){
   const t2 = byRef.slice(0, 5);
   drawBar("chTopRef", t2.map(r => `${r.name} (${r.refPct}% covered)`),
     [{ label: "Refusal clusters reported", data: t2.map(r => r.refRep), backgroundColor: "#e48a38" }], true);
+  renderCampaignTrend();
 }
 
 let pptxLoadPromise = null;
