@@ -55,6 +55,14 @@
   .map-legend{display:flex;flex-wrap:wrap;gap:8px 14px;padding-top:10px}
   .legend-item{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--text)}
   .legend-swatch{width:13px;height:13px;border:1px solid #64748b;border-radius:3px;flex:0 0 13px}
+  .campaign-map-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+  .campaign-map-card{min-width:0;padding:10px;border:1px solid var(--border);border-radius:11px;background:#fff;transition:border-color .18s ease,box-shadow .18s ease}
+  .campaign-map-card.is-selected{border-color:var(--primary);box-shadow:0 0 0 2px rgba(17,123,119,.14)}
+  .campaign-map-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+  .campaign-map-head h3{margin:0;color:var(--text);font-size:.9rem}
+  .campaign-map-head button{min-width:0;padding:5px 9px;border:1px solid var(--border);border-radius:7px;background:#f8fafc;color:var(--primary);font-size:.75rem}
+  .campaign-mini-map{height:220px;border:1px solid var(--border);border-radius:8px;background:#eef2f5}
+  .campaign-map-note{margin:0 0 12px;color:var(--muted);font-size:.8rem}
   .table-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .table-tools select,.table-tools input{min-width:180px}
   .table-wrap{overflow:auto;max-height:520px;border:1px solid var(--border);border-radius:7px}
@@ -91,6 +99,7 @@
     .panel{padding:12px}
     .chartbox{height:300px}
     #categoryMap{height:400px}
+    .campaign-map-grid{grid-template-columns:1fr}
     .table-tools select,.table-tools input{width:100%}
   }
 </style>
@@ -166,6 +175,15 @@
   </div>
   <section class="panel">
     <div class="panel-head">
+      <h2>Campaign-wise UC maps</h2>
+      <span id="campaignMapNote" class="panel-note"></span>
+    </div>
+    <p class="campaign-map-note">Each map shows the UC category for that campaign. Select a campaign title to focus the main map.</p>
+    <div id="campaignMapLegend" class="map-legend" aria-label="Campaign map category legend"></div>
+    <div id="campaignMaps" class="campaign-map-grid" aria-live="polite"></div>
+  </section>
+  <section class="panel">
+    <div class="panel-head">
       <h2>Union Council details</h2>
       <div class="table-tools">
         <select id="categoryFilter" aria-label="Filter by category" disabled><option value="">All categories</option></select>
@@ -195,7 +213,7 @@ const DISTRICT_LABELS = {"BANNU":"Bannu","DIKHAN":"D.I. Khan","LAKKIMRWT":"Lakki
 const $ = id => document.getElementById(id);
 const norm = value => String(value ?? "").trim().toUpperCase().replace(/\s+/g," ");
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
-const state = {records:[],campaigns:[],categories:[],districts:[],features:[],mapOnly:[],dataOnly:[],byKey:new Map(),map:null,geoLayer:null,trendChart:null,districtChart:null};
+const state = {records:[],campaigns:[],categories:[],districts:[],features:[],mapOnly:[],dataOnly:[],byKey:new Map(),map:null,geoLayer:null,trendChart:null,districtChart:null,campaignMaps:new Map(),campaignMapKeys:[]};
 let xlsxLoad;
 
 function loadXlsx(){
@@ -368,12 +386,63 @@ function featureStyle(feature){
   };
 }
 
-function featureTooltip(feature){
+function featureTooltip(feature,campaign=selectedCampaign()){
   const properties=feature.properties||{};
   const record=recordForFeature(feature);
-  const campaign=selectedCampaign();
   const category=record?categoryFor(record,campaign):"No sheet entry";
   return `<strong>${escapeHtml(properties.UC||"Unknown UC")}</strong><br>${escapeHtml(districtLabel(properties.District||""))}<br>${escapeHtml(properties.Tehsils||"")}<br><b>${escapeHtml(campaign.label)}:</b> ${escapeHtml(category)}`;
+}
+
+function campaignFeatureStyle(feature,campaign){
+  const properties=feature.properties||{};
+  const record=recordForFeature(feature);
+  const selectedDistrict=$("districtFilter").value;
+  const dim=selectedDistrict&&norm(properties.District)!==selectedDistrict;
+  const category=record?categoryFor(record,campaign):"";
+  return {
+    color:dim?"#b8c2ce":"#64748b",
+    weight:dim?0.45:0.65,
+    opacity:dim?0.55:0.85,
+    fillColor:category?categoryColor(category):"#cbd5e1",
+    fillOpacity:dim?(record?0.12:0.06):(record?0.8:0.3)
+  };
+}
+
+function renderCampaignMaps(){
+  const campaigns=campaignsForSelectedYear(),keys=campaigns.map(campaign=>campaign.key);
+  const changed=keys.length!==state.campaignMapKeys.length||keys.some((key,index)=>key!==state.campaignMapKeys[index]);
+  if(changed){
+    state.campaignMaps.forEach(item=>item.map.remove());
+    state.campaignMaps.clear();
+    $("campaignMaps").innerHTML=campaigns.map((campaign,index)=>`<article class="campaign-map-card" data-campaign-card="${escapeHtml(campaign.key)}">
+      <div class="campaign-map-head"><h3>${escapeHtml(campaign.label)}</h3><button type="button" data-campaign-key="${escapeHtml(campaign.key)}">View main map</button></div>
+      <div id="campaignMap${index}" class="campaign-mini-map" role="img" aria-label="UC categories for ${escapeHtml(campaign.label)}"></div>
+    </article>`).join("");
+    state.campaignMapKeys=keys;
+    campaigns.forEach((campaign,index)=>{
+      const map=L.map(`campaignMap${index}`,{attributionControl:false,boxZoom:false,dragging:false,doubleClickZoom:false,keyboard:false,scrollWheelZoom:false,touchZoom:false,zoomControl:false});
+      const layer=L.geoJSON(state.features,{
+        style:feature=>campaignFeatureStyle(feature,campaign),
+        onEachFeature:(feature,featureLayer)=>featureLayer.bindTooltip(()=>featureTooltip(feature,campaign),{sticky:true,direction:"top"})
+      }).addTo(map);
+      const bounds=layer.getBounds();
+      if(bounds.isValid())map.fitBounds(bounds,{padding:[4,4]});
+      state.campaignMaps.set(campaign.key,{map,layer});
+    });
+  }
+  const selected=selectedCampaign();
+  campaigns.forEach(campaign=>{
+    const item=state.campaignMaps.get(campaign.key);
+    if(item){
+      item.layer.setStyle(feature=>campaignFeatureStyle(feature,campaign));
+      item.layer.eachLayer(layer=>layer.setTooltipContent(featureTooltip(layer.feature,campaign)));
+    }
+    const card=$(`[data-campaign-card="${campaign.key}"]`);
+    if(card)card.classList.toggle("is-selected",!!selected&&campaign.key===selected.key);
+  });
+  $("campaignMapNote").textContent=`${campaigns.length} campaign maps · ${$("yearFilter").value||"all years"}`;
+  $("campaignMapLegend").innerHTML=state.categories.map(category=>`<span class="legend-item"><i class="legend-swatch" style="background:${categoryColor(category)}"></i>${escapeHtml(category)}</span>`).join("")+
+    '<span class="legend-item"><i class="legend-swatch" style="background:#cbd5e1"></i>No sheet entry</span>';
 }
 
 function renderMap(campaign,fitDistrict){
@@ -426,6 +495,7 @@ function renderAll(fitDistrict){
   renderKpis(campaign);
   renderCharts(campaign);
   renderMap(campaign,fitDistrict);
+  renderCampaignMaps();
   renderTable(campaign);
 }
 
@@ -540,6 +610,12 @@ async function initialize(){
 
 $("yearFilter").addEventListener("change",()=>{updateCampaignOptions();renderAll(false)});
 $("campaignFilter").addEventListener("change",()=>renderAll(false));
+$("campaignMaps").addEventListener("click",event=>{
+  const button=event.target.closest("[data-campaign-key]");
+  if(!button)return;
+  $("campaignFilter").value=button.dataset.campaignKey;
+  renderAll(false);
+});
 $("districtFilter").addEventListener("change",()=>renderAll(true));
 $("categoryFilter").addEventListener("change",()=>renderTable(selectedCampaign()));
 $("searchFilter").addEventListener("input",()=>renderTable(selectedCampaign()));

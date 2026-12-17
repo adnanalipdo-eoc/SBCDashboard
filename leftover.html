@@ -70,6 +70,10 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
 .pill{color:#fff;padding:2px 8px;border-radius:10px;font-size:12px}
 .legend{background:#fffc;padding:6px 8px;font-size:12px;line-height:1.6;border:1px solid #bbb}
 .legend i{display:inline-block;width:12px;height:12px;margin-right:6px;border:1px solid #888;vertical-align:-1px}
+.repeat-help{margin:8px 10px;color:#666;font-size:12px}
+.repeat-badge{display:inline-block;margin:1px 3px 1px 0;padding:2px 7px;border-radius:10px;background:#e8f0ff;color:#214d8a;font-size:11px;font-weight:700}
+.repeat-badge.repeat-cross{background:#fff1df;color:#8b5411}
+.repeat-none{color:#9299a3;font-size:12px}
 .dlab span{position:absolute;transform:translate(-50%,-50%);font-size:10px;font-weight:700;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff;white-space:nowrap;pointer-events:none}
 #err{background:#FBE9E9;border:1px solid #D99;padding:12px;margin:16px 20px;display:none}
 @media(max-width:900px){.two{grid-template-columns:1fr}}
@@ -150,7 +154,7 @@ const SEC=[{k:'boycott',t:'Leftover due to Boycott',w:'Boycotts'},{k:'security',
 const FIELDS={campaign:['campaign','round','activity'],district:['districtname','district'],uc:['unioncouncil','ucname','uc'],status:['status','resolutionstatus','boycottstatus'],
   reason:['leftoverreason','reasonforleftover','leftoverdueto','reasontype','reasoncategory','leftover','reason'],detail:['reasonindetail','boycottreasonindetail','reasondetail','detail'],
   actions:['actionsorefforts','actionsefforts','actions','efforts'],target:['target'],cov:['coverage','covered'],sna:['stillna'],sref:['stillref'],smiss:['finalstillmissed','stillmissed']};
-let all=[],cur=[],charts={},maps={},geo={},lk={},districtLabels={},districtBounds=new Map(),lastMapDistrict=null,GJ=null;
+let all=[],cur=[],charts={},maps={},geo={},lk={},districtLabels={},districtBounds=new Map(),lastMapDistrict=null,GJ=null,repeatIndex={campaignCounts:new Map(),sections:new Map()};
 Chart.register(ChartDataLabels);Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Chart.defaults.color='#444';
 
 function mapHeaders(hs){
@@ -168,6 +172,31 @@ function normStatus(s){
   return /not|unresolv/.test(l)?'Not Resolved':/partial/.test(l)?'Partially Resolved':/resolv/.test(l)?'Resolved':(s||'Not stated');
 }
 const secOf=r=>/boycott/i.test(r)?'boycott':/secur/i.test(r)?'security':'other';
+function buildRepeatIndex(rows){
+  const campaignSets=new Map(),sections=new Map();
+  rows.forEach(row=>{
+    if(row.sec!=='boycott'&&row.sec!=='security')return;
+    const uc=norm(row.uc);
+    if(!uc||uc==='notstated')return;
+    const key=norm(row.dist)+'|'+uc,sectionSet=sections.get(key)||new Set();
+    sectionSet.add(row.sec);sections.set(key,sectionSet);
+    const campaignKey=key+'|'+row.sec,campaignSet=campaignSets.get(campaignKey)||new Set();
+    campaignSet.add(norm(row.camp));campaignSets.set(campaignKey,campaignSet);
+  });
+  return {campaignCounts:new Map([...campaignSets].map(([key,set])=>[key,set.size])),sections};
+}
+function repeatStatusMarkup(row){
+  if(row.sec!=='boycott'&&row.sec!=='security')return '<span class="repeat-none">—</span>';
+  const uc=norm(row.uc);
+  if(!uc||uc==='notstated')return '<span class="repeat-none">Not identified</span>';
+  const key=norm(row.dist)+'|'+uc,other=row.sec==='boycott'?'security':'boycott';
+  const count=repeatIndex.campaignCounts.get(key+'|'+row.sec)||0;
+  const sections=repeatIndex.sections.get(key)||new Set();
+  const labels=[];
+  if(count>1)labels.push(`<span class="repeat-badge">${count} campaigns</span>`);
+  if(sections.has(other))labels.push(`<span class="repeat-badge repeat-cross">Also ${other==='security'?'Security':'Boycotts'}</span>`);
+  return labels.join(' ')||'<span class="repeat-none">No repeat</span>';
+}
 const decode=b=>{try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){return new TextDecoder('windows-1252').decode(b)}};
 function loadXlsx(){
   if(window.XLSX)return Promise.resolve(window.XLSX);
@@ -216,6 +245,7 @@ Promise.all([
   loadShape(DISTRICT_SHAPE).catch(error=>{console.error('Could not load district boundaries',error);return null})
 ]).then(([rows,ucBoundaries,districtBoundaries])=>{
   all=rows;
+  repeatIndex=buildRepeatIndex(all);
   $('#main').innerHTML=SEC.map(secHTML).join('');
   const fill=(id,l)=>[...new Set(l.filter(Boolean))].sort().forEach(v=>$(id).add(new Option(v,v)));
   fill('#fc',all.map(r=>r.camp));fill('#fd',all.map(r=>r.dist));fill('#fs',all.map(r=>r.status));fill('#fr',all.map(r=>r.reason));
@@ -231,7 +261,7 @@ function secHTML(s){const k=s.k;return `<section class="sec"><h3>${s.t}</h3>
 <div class="three"><div class="panel"><h2>Status</h2><div class="box"><canvas id="${k}-st"></canvas></div></div>
 <div class="panel"><h2>Reason in detail</h2><div class="box"><canvas id="${k}-rs"></canvas></div></div>
 <div class="panel"><h2>District wise target, covered and still missed</h2><div class="box" id="${k}-dbox"><canvas id="${k}-ds"></canvas></div></div></div>
-<div class="panel"><h2>Detailed list</h2><div class="tw tall"><table id="${k}-det"></table></div></div></section>`}
+<div class="panel"><h2>Detailed list</h2><p class="repeat-help">UC repeats are counted across distinct campaigns in the full dataset, independent of the current filters. Cross-category badges flag UCs also listed under the other section.</p><div class="tw tall"><table id="${k}-det"></table></div></div></section>`}
 
 function mk(id,type,labels,ds,o={}){
   charts[id]&&charts[id].destroy();
@@ -287,8 +317,8 @@ function renderSec(s,rows){
   mk(k+'-ds','bar',dd.map(x=>x[0]),[{label:'Target',backgroundColor:'#118DFF',data:dd.map(x=>x[1].t)},{label:'Covered',backgroundColor:'#2E9E4F',data:dd.map(x=>x[1].c)},{label:'Still missed',backgroundColor:'#7A1F2B',data:dd.map(x=>x[1].ms)}],{h:true,st:true});
   // detail list
   const sorted=[...rows].sort((a,b)=>a.dist.localeCompare(b.dist)||a.uc.localeCompare(b.uc));
-  $('#'+k+'-det').innerHTML=`<thead><tr><th class="l">District Name</th><th class="l">UC Name</th><th class="l">Reason in detail</th><th class="l">Status</th><th class="l">Actions / Efforts for resolution</th><th>Target</th><th>Coverage</th><th>Still NA</th><th>Still Ref</th><th>Still Missed</th></tr></thead><tbody>${
-    sorted.map(r=>`<tr><td class="l">${esc(r.dist)}</td><td class="l">${esc(r.uc)}</td><td class="l w">${esc(r.detail)}</td><td class="l"><span class="pill" style="background:${COL[r.status]||'#888'}">${esc(r.status)}</span></td><td class="l w">${esc(r.act)}</td><td>${fmt(r.t)}</td><td>${fmt(r.c)}</td><td>${fmt(r.na)}</td><td>${fmt(r.rf)}</td><td>${fmt(r.ms)}</td></tr>`).join('')||'<tr><td class="l" colspan="10">No records.</td></tr>'}</tbody>`;
+  $('#'+k+'-det').innerHTML=`<thead><tr><th class="l">District Name</th><th class="l">Campaign Name</th><th class="l">UC Name</th><th class="l">UC repeat</th><th class="l">Reason in detail</th><th class="l">Status</th><th class="l">Actions / Efforts for resolution</th><th>Target</th><th>Coverage</th><th>Still NA</th><th>Still Ref</th><th>Still Missed</th></tr></thead><tbody>${
+    sorted.map(r=>`<tr><td class="l">${esc(r.dist)}</td><td class="l">${esc(r.camp)}</td><td class="l">${esc(r.uc)}</td><td class="l">${repeatStatusMarkup(r)}</td><td class="l w">${esc(r.detail)}</td><td class="l"><span class="pill" style="background:${COL[r.status]||'#888'}">${esc(r.status)}</span></td><td class="l w">${esc(r.act)}</td><td>${fmt(r.t)}</td><td>${fmt(r.c)}</td><td>${fmt(r.na)}</td><td>${fmt(r.rf)}</td><td>${fmt(r.ms)}</td></tr>`).join('')||'<tr><td class="l" colspan="12">No records.</td></tr>'}</tbody>`;
   // map
   lk[k]=lookup(rows);geo[k]&&geo[k].setStyle(sty(k));
   const labelData=districtLabels[k];
