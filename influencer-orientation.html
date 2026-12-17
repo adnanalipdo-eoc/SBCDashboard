@@ -94,6 +94,7 @@
     #influencerMap{height:380px}
   }
 </style>
+<link rel="stylesheet" href="dashboard-theme.css">
 </head>
 <body>
 <aside class="site-sidebar" aria-label="Dashboard navigation">
@@ -227,7 +228,12 @@ function renderKpis(rows){
 }
 function makeChart(id,type,data,options){
   destroyChart(id);
-  state.charts[id]=new Chart($(id),{type,data,options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:"bottom"},tooltip:{mode:"index",intersect:false}},...options}});
+  const chartOptions=options||{};
+  state.charts[id]=new Chart($(id),{type,data,options:{
+    responsive:true,maintainAspectRatio:false,...chartOptions,
+    plugins:{legend:{position:"bottom",labels:{usePointStyle:true,padding:16}},tooltip:{mode:"index",intersect:false},...chartOptions.plugins},
+    datasets:{bar:{borderRadius:6,borderSkipped:false,maxBarThickness:38}}
+  }});
 }
 function renderCharts(rows){
   const campaigns=state.campaigns;

@@ -103,6 +103,7 @@
   .hide-lbl .lbl{display:none}
   footer{text-align:center;color:var(--muted);font-size:.8rem;padding:18px}
 </style>
+<link rel="stylesheet" href="dashboard-theme.css">
 </head>
 <body>
 
@@ -263,6 +264,14 @@ const S = { rows: [], dgeo: [], ugeo: [], campaigns: new Set(), districts: new S
 const charts = {};
 const maps = {};
 if (window.ChartDataLabels) Chart.register(ChartDataLabels);
+Chart.defaults.font.family='system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+Chart.defaults.color="#64748b";
+Chart.defaults.plugins.legend.labels.usePointStyle=true;
+Chart.defaults.plugins.legend.labels.boxWidth=9;
+Chart.defaults.plugins.legend.labels.padding=16;
+Chart.defaults.plugins.tooltip.backgroundColor="#172b4d";
+Chart.defaults.plugins.tooltip.padding=11;
+Chart.defaults.plugins.tooltip.cornerRadius=9;
 
 /* ===========================================================
    LOADERS
@@ -348,16 +357,20 @@ function drawBar(id, labels, datasets, horizontal){
       responsive: true, maintainAspectRatio: false,
       indexAxis: horizontal ? "y" : "x",
       plugins: {
-        legend: { display: datasets.length > 1, position: "bottom" },
+        legend: { display: datasets.length > 1, position: "bottom", labels:{usePointStyle:true,padding:16} },
         datalabels: {
           color: "#17212B", anchor: "end", align: "end", clamp: true,
-          clip: false, display: true,
+          clip: false, display: horizontal||labels.length<=12,
           font: { size: 8, weight: "600" },
           formatter: value => fmt(value),
           rotation: !horizontal && labels.length > 18 ? -90 : 0
         }
       },
-      scales: { x: { ticks: { autoSkip: false, maxRotation: 60 } }, y: { beginAtZero: true } }
+      scales: {
+        x: {ticks:{autoSkip:true,maxRotation:45,maxTicksLimit:12},grid:{display:false}},
+        y: {beginAtZero:true,grid:{color:"#e8eef5"},ticks:{precision:0}}
+      },
+      datasets:{bar:{borderRadius:7,borderSkipped:false,maxBarThickness:34}}
     }
   });
 }
@@ -366,23 +379,23 @@ function renderCharts(dAgg){
 
   const byPmc = [...rows].sort((a, b) => b.pmcRep - a.pmcRep);
   drawBar("chPmc", byPmc.map(r => r.name), [
-    { label: "PMCs reported", data: byPmc.map(r => r.pmcRep), backgroundColor: "#d62728" },
-    { label: "PMCs covered",  data: byPmc.map(r => r.pmcCov), backgroundColor: "#2ca02c" }
+    { label: "PMCs reported", data: byPmc.map(r => r.pmcRep), backgroundColor: "#4f6bed" },
+    { label: "PMCs covered",  data: byPmc.map(r => r.pmcCov), backgroundColor: "#159579" }
   ]);
 
   const byRef = [...rows].sort((a, b) => b.refRep - a.refRep);
   drawBar("chRef", byRef.map(r => r.name), [
-    { label: "Refusal clusters reported", data: byRef.map(r => r.refRep), backgroundColor: "#ff7f0e" },
-    { label: "Refusal clusters covered",  data: byRef.map(r => r.refBrk), backgroundColor: "#1f77b4" }
+    { label: "Refusal clusters reported", data: byRef.map(r => r.refRep), backgroundColor: "#e48a38" },
+    { label: "Refusal clusters covered",  data: byRef.map(r => r.refBrk), backgroundColor: "#7a62cc" }
   ]);
 
   const t1 = byPmc.slice(0, 5);
   drawBar("chTopPmc", t1.map(r => `${r.name} (${r.pmcPct}% covered)`),
-    [{ label: "PMCs reported", data: t1.map(r => r.pmcRep), backgroundColor: "#d62728" }], true);
+    [{ label: "PMCs reported", data: t1.map(r => r.pmcRep), backgroundColor: "#4f6bed" }], true);
 
   const t2 = byRef.slice(0, 5);
   drawBar("chTopRef", t2.map(r => `${r.name} (${r.refPct}% covered)`),
-    [{ label: "Refusal clusters reported", data: t2.map(r => r.refRep), backgroundColor: "#ff7f0e" }], true);
+    [{ label: "Refusal clusters reported", data: t2.map(r => r.refRep), backgroundColor: "#e48a38" }], true);
 }
 
 let pptxLoadPromise = null;

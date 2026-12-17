@@ -4,7 +4,7 @@
     southKp:"https://docs.google.com/spreadsheets/d/e/2PACX-1vS9YKOlcfGB2J7dd4Q1UzncP0UU-gOdeBOkmtPa3kiKslcQzDMgdBxnE3vRWk6JVQ/pub?output=xlsx",
     influencer:"https://docs.google.com/spreadsheets/d/e/2PACX-1vQ20ReitLDEfHdBdElE9rZ_2-ZscPcCsyZ9uZj5S_sXA5uX_UJ7jdJIOZ4T5E5ekizH_Vsua9-xYiL-/pub?output=csv&gid=0"
   };
-  const COLORS={navy:"1F4E79",blue:"4C6EF5",green:"2F9E44",orange:"E67700",red:"D9485F",purple:"7950F2",teal:"159A9C",muted:"6B7785",border:"DDE2E8",bg:"F4F6F9"};
+  const COLORS={navy:"153A63",blue:"4F6BED",green:"159579",orange:"E48A38",red:"D94B62",purple:"7257D5",teal:"117B77",muted:"64748B",border:"E1E8F0",bg:"F3F6FB"};
   const MONTHS=["january","february","march","april","may","june","july","august","september","october","november","december"];
   const $=selector=>document.querySelector(selector);
   const norm=value=>String(value??"").trim().toLowerCase().replace(/[^a-z0-9]/g,"");
@@ -52,30 +52,36 @@
 
   function addHeader(slide,pptx,title,subtitle,page,total){
     slide.background={color:COLORS.bg};
-    slide.addShape(pptx.ShapeType.rect,{x:0,y:0,w:13.333,h:.82,fill:{color:COLORS.navy},line:{color:COLORS.navy}});
-    slide.addText(title,{x:.48,y:.12,w:11.8,h:.32,fontFace:"Aptos Display",fontSize:19,bold:true,color:"FFFFFF",margin:0});
-    slide.addText(subtitle,{x:.5,y:.51,w:11.9,h:.16,fontFace:"Aptos",fontSize:8,color:"E8EEF5",margin:0,fit:"shrink"});
-    slide.addText(`${page} / ${total}`,{x:12.25,y:.51,w:.55,h:.16,fontFace:"Aptos",fontSize:8,color:"E8EEF5",align:"right",margin:0});
+    slide.addShape(pptx.ShapeType.rect,{x:0,y:0,w:13.333,h:.94,fill:{color:COLORS.navy},line:{color:COLORS.navy}});
+    slide.addShape(pptx.ShapeType.rect,{x:0,y:.91,w:13.333,h:.055,fill:{color:COLORS.teal},line:{color:COLORS.teal}});
+    slide.addText("SBC DASHBOARD  /  INSIGHTS",{x:.52,y:.1,w:5.2,h:.14,fontFace:"Aptos",fontSize:7,bold:true,color:"BFD7EE",charSpacing:1.2,margin:0});
+    slide.addText(title,{x:.52,y:.28,w:11.15,h:.32,fontFace:"Aptos Display",fontSize:20,bold:true,color:"FFFFFF",margin:0,fit:"shrink"});
+    slide.addText(subtitle,{x:.55,y:.68,w:11.3,h:.15,fontFace:"Aptos",fontSize:8,color:"E8EEF5",margin:0,fit:"shrink"});
+    slide.addShape(pptx.ShapeType.roundRect,{x:12.08,y:.25,w:.72,h:.42,rectRadius:.08,fill:{color:COLORS.teal},line:{color:COLORS.teal}});
+    slide.addText(`${page} / ${total}`,{x:12.08,y:.37,w:.72,h:.12,fontFace:"Aptos",fontSize:8,bold:true,color:"FFFFFF",align:"center",margin:0});
   }
 
   function addKpis(slide,pptx,cards,y=1.02){
     const gap=.14,w=(12.28-gap*(cards.length-1))/cards.length,h=.84;
     cards.forEach((card,index)=>{
       const x=.52+index*(w+gap);
-      slide.addShape(pptx.ShapeType.rect,{x,y,w,h,fill:{color:"FFFFFF"},line:{color:COLORS.border,width:1}});
-      slide.addShape(pptx.ShapeType.rect,{x,y,w:.06,h,fill:{color:card.color||COLORS.blue},line:{color:card.color||COLORS.blue}});
-      slide.addText(card.label,{x:x+.15,y:y+.1,w:w-.22,h:.13,fontFace:"Aptos",fontSize:6.7,bold:true,color:COLORS.muted,margin:0,fit:"shrink"});
-      slide.addText(String(card.value),{x:x+.15,y:y+.27,w:w-.22,h:.3,fontFace:"Aptos Display",fontSize:17,bold:true,color:"1F2933",margin:0,fit:"shrink"});
-      slide.addText(card.note||"",{x:x+.15,y:y+.64,w:w-.22,h:.1,fontFace:"Aptos",fontSize:6,color:COLORS.muted,margin:0,fit:"shrink"});
+      const accent=card.color||COLORS.blue;
+      slide.addShape(pptx.ShapeType.roundRect,{x,y,w,h,rectRadius:.08,fill:{color:"FFFFFF"},line:{color:COLORS.border,width:1},shadow:{type:"outer",color:"18324F",blur:3,angle:45,distance:1,opacity:.1}});
+      slide.addShape(pptx.ShapeType.rect,{x:x+.01,y:y+.13,w:.055,h:h-.26,fill:{color:accent},line:{color:accent}});
+      slide.addText(card.label,{x:x+.17,y:y+.11,w:w-.27,h:.14,fontFace:"Aptos",fontSize:7,bold:true,color:COLORS.muted,charSpacing:.35,margin:0,fit:"shrink"});
+      slide.addText(String(card.value),{x:x+.17,y:y+.3,w:w-.27,h:.3,fontFace:"Aptos Display",fontSize:19,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
+      slide.addText(card.note||"",{x:x+.17,y:y+.67,w:w-.27,h:.1,fontFace:"Aptos",fontSize:6.5,color:COLORS.muted,margin:0,fit:"shrink"});
     });
   }
 
   function addEditableChart(slide,pptx,type,title,labels,series,box,options){
     const {horizontal,stacked,colors:customColors,...chartOptions}=options||{};
-    slide.addText(title,{x:box.x,y:box.y,w:box.w,h:.2,fontFace:"Aptos",fontSize:9,bold:true,color:"1F2933",margin:0,fit:"shrink"});
+    slide.addShape(pptx.ShapeType.roundRect,{x:box.x,y:box.y,w:box.w,h:box.h,rectRadius:.09,fill:{color:"FFFFFF"},line:{color:COLORS.border,width:1},shadow:{type:"outer",color:"18324F",blur:4,angle:45,distance:1,opacity:.09}});
+    slide.addText("PERFORMANCE OVERVIEW",{x:box.x+.2,y:box.y+.13,w:box.w-.4,h:.11,fontFace:"Aptos",fontSize:6.5,bold:true,color:COLORS.teal,charSpacing:.8,margin:0});
+    slide.addText(title,{x:box.x+.2,y:box.y+.28,w:box.w-.4,h:.2,fontFace:"Aptos Display",fontSize:10,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
     const chartData=series.map(item=>({name:item.name,labels,values:item.values}));
     slide.addChart(type,chartData,{
-      x:box.x,y:box.y+.22,w:box.w,h:box.h-.22,
+      x:box.x+.1,y:box.y+.57,w:box.w-.2,h:box.h-.68,
       chartColors:customColors||series.map(item=>item.color),
       showLegend:series.length>1,legendPos:"b",legendFontFace:"Aptos",legendFontSize:7,
       catAxisLabelFontFace:"Aptos",catAxisLabelFontSize:7,catAxisLabelColor:"526171",
@@ -90,7 +96,8 @@
   }
 
   function addFooter(slide,text){
-    slide.addText(text,{x:.52,y:7.18,w:12.15,h:.13,fontFace:"Aptos",fontSize:6.5,color:COLORS.muted,margin:0,fit:"shrink"});
+    slide.addText(text,{x:.55,y:7.12,w:10.7,h:.15,fontFace:"Aptos",fontSize:7,color:COLORS.muted,margin:0,fit:"shrink"});
+    slide.addText("SBC DASHBOARD",{x:11.25,y:7.12,w:1.5,h:.15,fontFace:"Aptos",fontSize:6.5,bold:true,color:COLORS.teal,align:"right",charSpacing:.6,margin:0});
   }
 
   function readDashboard(rows){
@@ -276,13 +283,17 @@
 
   function addCover(pptx,data,total){
     const slide=pptx.addSlide();slide.background={color:COLORS.bg};
-    slide.addShape(pptx.ShapeType.rect,{x:0,y:0,w:4.15,h:7.5,fill:{color:COLORS.navy},line:{color:COLORS.navy}});
-    slide.addShape(pptx.ShapeType.rect,{x:4.15,y:0,w:.11,h:7.5,fill:{color:COLORS.teal},line:{color:COLORS.teal}});
-    slide.addText("SBC DASHBOARD",{x:.62,y:.7,w:3.1,h:.28,fontFace:"Aptos",fontSize:13,bold:true,color:"BFD7EE",charSpacing:1,margin:0});
-    slide.addText("All-pages\nanalysis report",{x:.62,y:1.55,w:3.15,h:1.45,fontFace:"Aptos Display",fontSize:29,bold:true,color:"FFFFFF",margin:0,breakLine:false,fit:"shrink"});
-    slide.addText("PMC and refusal clusters · Leftover · SKP UC categorization · Influencer Orientation",{x:.65,y:3.35,w:3.0,h:.85,fontFace:"Aptos",fontSize:11,color:"E8EEF5",margin:0,breakLine:false,fit:"shrink"});
-    slide.addShape(pptx.ShapeType.line,{x:.65,y:4.45,w:2.55,h:0,line:{color:"73B9B0",width:2}});
-    slide.addText(`Prepared ${new Date().toLocaleDateString()}`,{x:.65,y:4.68,w:2.7,h:.22,fontFace:"Aptos",fontSize:10,color:"E8EEF5",margin:0});
+    slide.addShape(pptx.ShapeType.rect,{x:0,y:0,w:13.333,h:7.5,fill:{color:"102A50"},line:{color:"102A50"}});
+    slide.addShape(pptx.ShapeType.rect,{x:0,y:0,w:.14,h:7.5,fill:{color:COLORS.teal},line:{color:COLORS.teal}});
+    slide.addShape(pptx.ShapeType.rect,{x:.14,y:0,w:6.05,h:7.5,fill:{color:"153A63"},line:{color:"153A63"}});
+    slide.addText("SBC DASHBOARD  /  PROGRAMME INSIGHTS",{x:.72,y:.72,w:5.15,h:.2,fontFace:"Aptos",fontSize:9,bold:true,color:"BFD7EE",charSpacing:1.2,margin:0});
+    slide.addText("Campaign\nperformance",{x:.72,y:1.45,w:5.15,h:1.4,fontFace:"Aptos Display",fontSize:34,bold:true,color:"FFFFFF",margin:0,breakLine:false,fit:"shrink"});
+    slide.addText("Coverage, leftover resolution, South KP categorization and influencer orientation.",{x:.76,y:3.13,w:4.8,h:.62,fontFace:"Aptos",fontSize:13,color:"E1EDF6",margin:0,breakLine:false,fit:"shrink"});
+    slide.addShape(pptx.ShapeType.rect,{x:.76,y:4.03,w:4.65,h:.025,fill:{color:"51C3B1"},line:{color:"51C3B1"}});
+    slide.addText("EDITABLE POWERPOINT REPORT",{x:.76,y:4.35,w:3.6,h:.18,fontFace:"Aptos",fontSize:8,bold:true,color:"79D6C8",charSpacing:1,margin:0});
+    slide.addText("Charts can be edited directly in PowerPoint.",{x:.76,y:4.69,w:4.6,h:.23,fontFace:"Aptos",fontSize:10,color:"E1EDF6",margin:0});
+    slide.addShape(pptx.ShapeType.roundRect,{x:9.78,y:.62,w:2.8,h:.42,rectRadius:.08,fill:{color:"1C456C"},line:{color:"426989",width:.8}});
+    slide.addText(`PREPARED ${new Date().toLocaleDateString()}`,{x:9.91,y:.77,w:2.55,h:.12,fontFace:"Aptos",fontSize:7,bold:true,color:"E1EDF6",align:"center",charSpacing:.55,margin:0});
     const cards=[
       {label:"PMC / CLUSTER ROWS",value:display(data.dashboard.rows.length),color:COLORS.blue},
       {label:"LEFTOVER CASES",value:display(data.leftover.rows.length),color:COLORS.orange},
@@ -290,14 +301,15 @@
       {label:"INFLUENCERS",value:display(data.influencer.rows.length),color:COLORS.purple}
     ];
     cards.forEach((card,index)=>{
-      const y=.82+index*1.12;
-      slide.addShape(pptx.ShapeType.rect,{x:5.0,y,w:7.55,h:.86,fill:{color:"FFFFFF"},line:{color:COLORS.border,width:1}});
-      slide.addShape(pptx.ShapeType.rect,{x:5.0,y,w:.08,h:.86,fill:{color:card.color},line:{color:card.color}});
-      slide.addText(card.label,{x:5.25,y:y+.14,w:4.65,h:.15,fontFace:"Aptos",fontSize:8,bold:true,color:COLORS.muted,margin:0});
-      slide.addText(card.value,{x:10.15,y:y+.13,w:2.0,h:.34,fontFace:"Aptos Display",fontSize:19,bold:true,color:"1F2933",align:"right",margin:0});
+      const x=6.75+(index%2)*3.05,y=1.48+Math.floor(index/2)*1.62,w=2.78,h=1.32;
+      slide.addShape(pptx.ShapeType.roundRect,{x,y,w,h,rectRadius:.1,fill:{color:"FFFFFF"},line:{color:"DCE6F0",width:1},shadow:{type:"outer",color:"071A30",blur:5,angle:45,distance:2,opacity:.17}});
+      slide.addShape(pptx.ShapeType.rect,{x:x+.01,y:y+.14,w:.065,h:h-.28,fill:{color:card.color},line:{color:card.color}});
+      slide.addText(card.label,{x:x+.22,y:y+.2,w:w-.38,h:.17,fontFace:"Aptos",fontSize:7,bold:true,color:COLORS.muted,charSpacing:.5,margin:0,fit:"shrink"});
+      slide.addText(card.value,{x:x+.22,y:y+.49,w:w-.38,h:.43,fontFace:"Aptos Display",fontSize:23,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
+      slide.addText("CURRENT SOURCE RECORDS",{x:x+.22,y:y+1.05,w:w-.38,h:.12,fontFace:"Aptos",fontSize:6,color:COLORS.muted,charSpacing:.35,margin:0});
     });
-    slide.addText("Charts in this presentation are native PowerPoint charts and can be edited.",{x:5.05,y:6.75,w:7.4,h:.24,fontFace:"Aptos",fontSize:9,color:COLORS.muted,margin:0});
-    addFooter(slide,`Source data refreshed at export time. Total pages: ${total}.`);
+    slide.addText(`4 DASHBOARDS  ·  ${total} SLIDES  ·  DATA REFRESHED AT EXPORT`,{x:6.78,y:5.35,w:5.7,h:.2,fontFace:"Aptos",fontSize:7,bold:true,color:COLORS.teal,charSpacing:.65,margin:0});
+    slide.addText("PMC & refusal clusters   |   Leftover   |   South KP   |   Influencer Orientation",{x:6.78,y:5.72,w:5.9,h:.28,fontFace:"Aptos",fontSize:9,color:COLORS.muted,margin:0,fit:"shrink"});
   }
 
   function addDashboardSlides(pptx,data,total,page){

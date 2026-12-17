@@ -94,6 +94,7 @@
     .table-tools select,.table-tools input{width:100%}
   }
 </style>
+<link rel="stylesheet" href="dashboard-theme.css">
 </head>
 <body>
 <aside class="site-sidebar" aria-label="Dashboard navigation">
@@ -304,11 +305,12 @@ function renderKpis(campaign){
 function buildChartOptions(horizontal){
   return {
     responsive:true,maintainAspectRatio:false,
-    plugins:{legend:{position:"bottom"},tooltip:{mode:"index",intersect:false}},
+    plugins:{legend:{position:"bottom",labels:{usePointStyle:true,padding:16}},tooltip:{mode:"index",intersect:false}},
     scales:{
-      x:{stacked:true,beginAtZero:true,ticks:{precision:0,maxRotation:horizontal?0:45,minRotation:horizontal?0:20},grid:{color:"#e5e9ef"}},
-      y:{stacked:true,beginAtZero:true,ticks:{precision:0},grid:{color:"#e5e9ef"}}
-    }
+      x:{stacked:true,beginAtZero:true,ticks:{precision:0,maxRotation:horizontal?0:45,minRotation:horizontal?0:20},grid:{color:"#e8eef5"}},
+      y:{stacked:true,beginAtZero:true,ticks:{precision:0},grid:{color:"#e8eef5"}}
+    },
+    datasets:{bar:{borderRadius:5,borderSkipped:false,maxBarThickness:34}}
   };
 }
 

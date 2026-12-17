@@ -88,6 +88,7 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
   .site-sidebar details:not([open]) .side-submenu{display:none}
 }
 </style>
+<link rel="stylesheet" href="dashboard-theme.css">
 </head>
 <body>
 <aside class="site-sidebar" aria-label="Dashboard navigation">
@@ -237,8 +238,8 @@ function mk(id,type,labels,ds,o={}){
   const dn=type==='doughnut',cat=o.h?'y':'x',val=o.h?'x':'y',ctr=dn||o.st;
   charts[id]=new Chart($('#'+id),{type,data:{labels,datasets:ds},options:{maintainAspectRatio:false,indexAxis:o.h?'y':'x',
     layout:{padding:{top:dn?0:16,right:o.h&&!o.st?30:8}},
-    plugins:{legend:{display:dn||ds.length>1,position:'bottom'},tooltip:{callbacks:o.tt||{}},
-      datalabels:{display:c=>c.dataset.data[c.dataIndex]>0,color:ctr?'#fff':'#333',font:{weight:'600',size:10},anchor:ctr?'center':'end',align:ctr?'center':'end',formatter:v=>fmt(v)}},
+    plugins:{legend:{display:dn||ds.length>1,position:'bottom',labels:{usePointStyle:true,padding:14}},tooltip:{callbacks:o.tt||{}},
+      datalabels:{display:c=>labels.length<=12&&c.dataset.data[c.dataIndex]>0,color:ctr?'#fff':'#333',font:{weight:'600',size:10},anchor:ctr?'center':'end',align:ctr?'center':'end',formatter:v=>fmt(v)}},
     ...(dn?{cutout:'55%'}:{scales:{[cat]:{stacked:!!o.st,grid:{display:false},ticks:o.ticks||{}},[val]:{stacked:!!o.st,beginAtZero:true,grid:{color:'#E8E8E8'}}}})}});
 }
 
@@ -257,12 +258,13 @@ function render(){
 function renderSec(s,rows){
   const k=s.k,S=(f,a=rows)=>a.reduce((x,r)=>x+r[f],0);
   const ok=rows.filter(r=>r.status==='Resolved'||r.status==='Partially Resolved'),nr=rows.filter(r=>r.status==='Not Resolved');
+  const pendingMissed=Math.max(0,S('t',nr)-S('c',nr));
   const cd=(l,v,sub)=>`<div class="card"><span>${l}</span><b>${v}</b><small>${sub||'&nbsp;'}</small></div>`;
   $('#'+k+'-cards').innerHTML=
     cd('Districts / Union Councils reported',fmt(new Set(rows.map(r=>r.dist)).size)+' / '+fmt(new Set(rows.map(r=>r.dist+'|'+r.uc)).size))+
     cd('Reported '+s.w,fmt(rows.length),'Total target: '+fmt(S('t')))+
-      cd('Resolved + Partially resolved '+s.w,fmt(ok.length),'Target: '+fmt(S('t',ok))+' | Coverage: '+fmt(S('c',ok)))+
-      cd('Pending '+s.w,fmt(nr.length),'Target: '+fmt(S('t',nr))+' | Coverage: '+fmt(S('c',nr))+' | Still missed: '+fmt(S('ms',nr)));
+    cd('Resolved + Partially resolved '+s.w,fmt(ok.length),k==='boycott'?'Coverage: '+fmt(S('c',ok)):'Target: '+fmt(S('t',ok))+' | Coverage: '+fmt(S('c',ok)))+
+    cd('Pending '+s.w,fmt(nr.length),k==='boycott'?'Still missed: '+fmt(pendingMissed):'Target: '+fmt(S('t',nr))+' | Coverage: '+fmt(S('c',nr))+' | Still missed: '+fmt(S('ms',nr)));
   // district table
   const dm=new Map();
   rows.forEach(r=>{let d=dm.get(r.dist);if(!d)dm.set(r.dist,d={ucs:new Set(),n:0,res:0,par:0,nr:0,t:0,c:0,nr2:0,ms:0});
