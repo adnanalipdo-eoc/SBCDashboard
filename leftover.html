@@ -287,7 +287,19 @@ function render(){
   SEC.forEach(s=>renderSec(s,cur.filter(r=>r.sec===s.k)));
 }
 function renderCampaignStatusTrend(sectionKey){
-  const campaigns=[...new Set(all.map(r=>r.camp).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const monthOrder={JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12};
+  const campaignDate=name=>{
+    const m=String(name).match(/\\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\\s\\-_/]*(\\d{2}|\\d{4})\\b/i);
+    if(!m)return null;
+    let y=Number(m[2]); if(y<100)y+=y>=70?1900:2000;
+    return [y,monthOrder[m[1].toUpperCase()]];
+  };
+  const campaigns=[...new Set(all.map(r=>r.camp).filter(Boolean))].sort((a,b)=>{
+    const da=campaignDate(a),db=campaignDate(b);
+    if(da&&db)return da[0]-db[0]||da[1]-db[1];
+    if(da)return -1;if(db)return 1;
+    return a.localeCompare(b,undefined,{numeric:true});
+  });
   const D=$('#fd').value,ST=$('#fs').value,R=$('#fr').value;
   const base=all.filter(r=>r.sec===sectionKey&&(!D||r.dist===D)&&(!ST||r.status===ST)&&(!R||r.reason===R));
   const statuses=['Resolved','Partially Resolved','Not Resolved'];
