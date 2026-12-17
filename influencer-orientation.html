@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Influencer Orientation | SBC Dashboard</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/shpjs@4.0.4/dist/shp.min.js"></script>
+<style>
+  :root{--bg:#f4f6f9;--card:#fff;--text:#1f2933;--muted:#6b7785;--border:#dde2e8;--primary:#1f4e79}
+  *{box-sizing:border-box}
+  body{margin:0;padding-left:220px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  header{width:calc(100% + 220px);margin-left:-220px;background:var(--primary);color:#fff;padding:14px 24px 14px 244px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+  header h1{margin:0;font-size:1.35rem}
+  header p{margin:2px 0 0;font-size:.85rem;opacity:.85}
+  .source-link{color:#fff;font-size:.9rem;font-weight:600;white-space:nowrap}
+  .site-sidebar{position:fixed;z-index:2000;inset:0 auto 0 0;width:220px;padding:20px 12px;background:#f8f8fc;border-right:1px solid var(--border);box-shadow:2px 0 12px rgba(31,41,51,.08);overflow-y:auto}
+  .site-sidebar nav{display:grid;gap:8px}
+  .side-section-title{margin:5px 6px 0;color:#8993a5;font-size:.68rem;font-weight:800;letter-spacing:.09em}
+  .side-panel{--side-accent:#4f38d1;display:grid;gap:5px;padding:8px;background:#fff;border:1px solid #d9d8eb;border-left:4px solid var(--side-accent);border-radius:12px}
+  .side-panel-export{--side-accent:#2d8272;border-top-color:#c8dfd9;border-right-color:#c8dfd9;border-bottom-color:#c8dfd9}
+  .site-sidebar a,.site-sidebar summary,.site-sidebar button{display:flex;width:100%;min-height:42px;align-items:center;gap:10px;padding:8px 10px;border:1px solid transparent;border-radius:9px;background:#fff;color:var(--text);font:inherit;font-weight:600;text-align:left;text-decoration:none;white-space:nowrap;cursor:pointer}
+  .site-sidebar a:hover,.site-sidebar summary:hover,.site-sidebar button:hover{background:#f2f1ff;border-color:#c8c3f5;color:#4334b1}
+  .site-sidebar a[aria-current="page"]{background:#5429cc;border-color:#5429cc;color:#fff;box-shadow:0 3px 9px rgba(84,41,204,.24)}
+  .site-sidebar .side-icon{flex:0 0 22px;text-align:center;font-size:1.05rem}
+  .site-sidebar .side-caret{margin-left:auto;font-size:1.1rem;line-height:1}
+  .site-sidebar details{min-width:0}
+  .site-sidebar summary{list-style:none}
+  .site-sidebar summary::-webkit-details-marker{display:none}
+  .site-sidebar .side-submenu{display:grid;gap:4px;padding:2px 0 0 28px}
+  .site-sidebar .side-submenu button{min-height:38px;border-color:#c9dfd9;background:#f1f8f6;color:#246f61;font-size:.88rem}
+  .site-sidebar a:focus-visible,.site-sidebar button:focus-visible,.site-sidebar summary:focus-visible{outline:2px solid #1f77b4;outline-offset:2px}
+  .filters{position:sticky;top:0;z-index:1000;display:flex;flex-wrap:wrap;gap:12px;align-items:end;background:var(--card);padding:10px 24px;border-bottom:1px solid var(--border)}
+  .filters label{display:grid;gap:4px;font-size:.8rem;color:var(--muted)}
+  select,input{font:inherit;font-size:.9rem;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--text);min-width:170px}
+  main{padding:18px 24px;max-width:1600px;margin:0 auto}
+  .status{color:var(--muted);font-size:.82rem;margin-left:auto}
+  .alert{display:none;margin:12px 24px;padding:12px 16px;background:#fde8e8;border:1px solid #f5b5b5;color:#8a1c1c;border-radius:8px}
+  .note{color:var(--muted);font-size:.82rem;margin:0 0 14px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:16px}
+  .kpi,.panel{background:var(--card);border:1px solid var(--border);border-radius:10px}
+  .kpi{border-left:5px solid var(--kpi-color,#1f4e79);padding:14px 16px;min-width:0}
+  .kpi .label{font-size:.76rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .kpi .value{font-size:1.8rem;font-weight:700;margin-top:3px;line-height:1.2}
+  .kpi .note{font-size:.78rem;color:var(--muted);margin:4px 0 0}
+  .panel{padding:14px 16px;min-width:0}
+  .panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+  .panel h2{margin:0;font-size:1rem}
+  .panel-note{font-size:.8rem;color:var(--muted)}
+  .charts-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}
+  .chartbox{position:relative;height:310px}
+  .wide{grid-column:1/-1}
+  .analysis-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:16px;margin-bottom:16px}
+  #influencerMap{height:470px;border:1px solid var(--border);border-radius:8px;background:#eef2f5}
+  .map-legend{display:flex;flex-wrap:wrap;gap:8px 14px;padding-top:10px}
+  .legend-item{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--text)}
+  .legend-swatch{width:13px;height:13px;border:1px solid #64748b;border-radius:3px}
+  .table-wrap{overflow:auto;max-height:480px;border:1px solid var(--border);border-radius:7px}
+  table{width:100%;border-collapse:collapse;font-size:.84rem}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+  th{position:sticky;top:0;background:#f5f7fa;color:#4b5563;font-size:.73rem;text-transform:uppercase;letter-spacing:.035em}
+  tbody tr:hover{background:#f7f9fc}
+  footer{text-align:center;color:var(--muted);font-size:.8rem;padding:18px}
+  footer a{color:var(--primary)}
+  @media(max-width:1000px){.analysis-grid{grid-template-columns:1fr}}
+  @media(max-width:700px){
+    body{padding-left:64px}
+    header{width:calc(100% + 64px);margin-left:-64px;padding:14px 16px 14px 84px;align-items:flex-start;flex-direction:column}
+    .source-link{white-space:normal}
+    .site-sidebar{width:64px;padding:16px 6px}
+    .site-sidebar nav{gap:7px}
+    .site-sidebar .side-section-title{display:none}
+    .site-sidebar .side-panel{gap:4px;padding:4px;border:0;background:transparent}
+    .site-sidebar a,.site-sidebar summary,.site-sidebar button{justify-content:center;gap:0;padding:9px 4px}
+    .site-sidebar .side-label,.site-sidebar .side-caret{display:none}
+    .site-sidebar .side-submenu{position:fixed;left:64px;top:125px;width:180px;padding:8px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 4px 14px rgba(31,41,51,.16)}
+    .site-sidebar .side-submenu .side-label{display:inline}
+    .site-sidebar .side-submenu button{justify-content:flex-start;gap:10px;padding:8px 10px}
+    .site-sidebar details:not([open]) .side-submenu{display:none}
+    .filters{padding:10px 14px}
+    .filters label,.filters select{width:100%}
+    .status{margin-left:0}
+    main{padding:14px}
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    .kpi{padding:11px}
+    .kpi .value{font-size:1.45rem}
+    .charts-grid{grid-template-columns:1fr}
+    .wide{grid-column:auto}
+    .panel{padding:12px}
+    .chartbox{height:290px}
+    #influencerMap{height:380px}
+  }
+</style>
+</head>
+<body>
+<aside class="site-sidebar" aria-label="Dashboard navigation">
+  <nav>
+    <p class="side-section-title">OVERVIEW</p>
+    <div class="side-panel">
+      <a href="index.html" class="side-link" title="PMC and Refusal Clusters"><span class="side-icon" aria-hidden="true">⌂</span><span class="side-label">PMC and Refusal Clusters</span></a>
+      <a href="activities.html" class="side-link" title="Activities"><span class="side-icon" aria-hidden="true">▦</span><span class="side-label">Activities</span></a>
+      <a href="leftover.html" class="side-link" title="Leftover"><span class="side-icon" aria-hidden="true">▤</span><span class="side-label">Leftover</span></a>
+      <a href="south-kp.html" class="side-link" title="SKP UC Categorization"><span class="side-icon" aria-hidden="true">◈</span><span class="side-label">SKP UC Categorization</span></a>
+      <a href="influencer-orientation.html" class="side-link" aria-current="page" title="Influencer Orientation"><span class="side-icon" aria-hidden="true">◎</span><span class="side-label">Influencer Orientation</span></a>
+    </div>
+    <p class="side-section-title">EXPORT DATA</p>
+    <details class="side-panel side-panel-export" open>
+      <summary title="Export data"><span class="side-icon" aria-hidden="true">⇩</span><span class="side-label">Export data</span><span class="side-caret" aria-hidden="true">−</span></summary>
+      <div class="side-submenu">
+        <button type="button" data-full-dashboard-ppt title="Download one editable PowerPoint report for all dashboard pages"><span class="side-icon" aria-hidden="true">▧</span><span class="side-label">All Pages PowerPoint</span></button>
+      </div>
+    </details>
+  </nav>
+</aside>
+<header>
+  <div>
+    <h1>Influencer Orientation</h1>
+    <p>Orientation progress, influencer profile and community support across KP</p>
+  </div>
+  <a class="source-link" href="https://docs.google.com/spreadsheets/d/e/2PACX-1vQ20ReitLDEfHdBdElE9rZ_2-ZscPcCsyZ9uZj5S_sXA5uX_UJ7jdJIOZ4T5E5ekizH_Vsua9-xYiL-/pubhtml?gid=0&amp;single=true" target="_blank" rel="noopener noreferrer">Open source sheet ↗</a>
+</header>
+<div class="filters">
+  <label>Orientation campaign<select id="campaignFilter" disabled></select></label>
+  <label>District<select id="districtFilter" disabled></select></label>
+  <label>Gender<select id="genderFilter" disabled></select></label>
+  <label>Type / Occupation<select id="occupationFilter" disabled></select></label>
+  <span id="loadStatus" class="status" role="status" aria-live="polite">Loading orientation data…</span>
+</div>
+<div id="errorBanner" class="alert" role="alert"></div>
+<main>
+  <p class="note">Aggregated analysis only. Influencer names, phone numbers and addresses are not displayed.</p>
+  <section id="kpis" class="kpis" aria-label="Influencer orientation summary"></section>
+  <div class="charts-grid">
+    <section class="panel">
+      <div class="panel-head"><h2>Orientation progress by campaign</h2><span class="panel-note">Non-empty “Oriented” records</span></div>
+      <div class="chartbox"><canvas id="campaignChart" role="img" aria-label="Number of influencers oriented by campaign"></canvas></div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Influencers by gender</h2><span class="panel-note">Current district and occupation filters</span></div>
+      <div class="chartbox"><canvas id="genderChart" role="img" aria-label="Influencer counts by gender"></canvas></div>
+    </section>
+    <section class="panel wide">
+      <div class="panel-head"><h2>Top influencer types / occupations</h2><span class="panel-note">Top 12 in the selected area</span></div>
+      <div class="chartbox"><canvas id="occupationChart" role="img" aria-label="Top influencer occupations"></canvas></div>
+    </section>
+  </div>
+  <section class="panel" style="margin-bottom:16px">
+    <div class="panel-head"><h2>Community support indicators</h2><span class="panel-note">Yes / No / other or not reported</span></div>
+    <div class="chartbox"><canvas id="supportChart" role="img" aria-label="Community support indicators"></canvas></div>
+  </section>
+  <div class="analysis-grid">
+    <section class="panel">
+      <div class="panel-head"><h2>Influencer distribution by district</h2><span class="panel-note">Click a district to filter</span></div>
+      <div id="influencerMap" role="application" aria-label="Map of influencer counts by district"></div>
+      <div class="map-legend" aria-label="Map legend">
+        <span class="legend-item"><i class="legend-swatch" style="background:#e5e7eb"></i>No records</span>
+        <span class="legend-item"><i class="legend-swatch" style="background:#bfdbfe"></i>Lower count</span>
+        <span class="legend-item"><i class="legend-swatch" style="background:#1d4ed8"></i>Higher count</span>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>District summary</h2><span class="panel-note" id="tableNote"></span></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>District</th><th>Roster</th><th>Oriented</th><th>Female</th><th>Refusal support</th><th>Refusals covered</th></tr></thead>
+          <tbody id="districtRows"><tr><td colspan="6">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+<footer>Source: <a href="https://docs.google.com/spreadsheets/d/e/2PACX-1vQ20ReitLDEfHdBdElE9rZ_2-ZscPcCsyZ9uZj5S_sXA5uX_UJ7jdJIOZ4T5E5ekizH_Vsua9-xYiL-/pubhtml?gid=0&amp;single=true" target="_blank" rel="noopener noreferrer">Master List for Key Influencer Orientation 2026</a> · District boundaries from <code>data/shp/districts.zip</code></footer>
+<script>
+const SHEET_URL="https://docs.google.com/spreadsheets/d/e/2PACX-1vQ20ReitLDEfHdBdElE9rZ_2-ZscPcCsyZ9uZj5S_sXA5uX_UJ7jdJIOZ4T5E5ekizH_Vsua9-xYiL-/pub?output=csv&gid=0";
+const $=id=>document.getElementById(id);
+const norm=value=>String(value??"").trim().toUpperCase().replace(/\s+/g," ");
+const normHeader=value=>norm(value).replace(/[^A-Z0-9]/g,"").toLowerCase();
+const key=value=>norm(value).replace(/[^A-Z0-9]/g,"");
+const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+const number=value=>{const parsed=Number(String(value??"").replace(/,/g,"").trim());return Number.isFinite(parsed)?parsed:0};
+const ALIASES={ABBOTTABAD:"ABOTABAD",BAJAUR:"BAJOUR",CHARSADDA:"CHARSADA",LAKKIMARWAT:"LAKKIMRWT"};
+const state={rows:[],campaigns:[],districts:[],features:[],map:null,mapLayer:null,charts:{}};
+
+function districtKey(value){const normalized=key(value);return ALIASES[normalized]||normalized}
+function campaignSort(label){
+  const match=String(label).match(/\b(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)\b[-\s]*['’]?(\d{2}|\d{4})\b/i);
+  if(!match)return Number.MAX_SAFE_INTEGER;
+  const month=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(match[1].slice(0,3).toLowerCase());
+  const year=Number(match[2])+(match[2].length===2?2000:0);
+  return Date.UTC(year,month,1);
+}
+function findColumn(headers,test){return headers.findIndex(header=>test(normHeader(header)))}
+function selectedCampaign(){return $("campaignFilter").value}
+function filteredRows(){
+  const district=$("districtFilter").value,gender=$("genderFilter").value,occupation=$("occupationFilter").value;
+  return state.rows.filter(row=>(!district||districtKey(row.district)===district)&&(!gender||norm(row.gender)===gender)&&(!occupation||row.occupation===occupation));
+}
+function countYes(rows,field){return rows.filter(row=>/^YES?$/.test(norm(row[field]))).length}
+function sumField(rows,field){return rows.reduce((total,row)=>total+row[field],0)}
+function destroyChart(id){if(state.charts[id])state.charts[id].destroy()}
+function renderKpis(rows){
+  const campaign=selectedCampaign(),oriented=rows.filter(row=>norm(row.orientations[campaign])==="ORIENTED").length;
+  const female=rows.filter(row=>/^F(EMALE)?$/.test(norm(row.gender))).length;
+  const refusalYes=countYes(rows,"refusalSupport"),refusalResponses=rows.filter(row=>/^(YES?|NO)$/.test(norm(row.refusalSupport))).length;
+  const cards=[
+    {label:"Influencers in selected view",value:rows.length,note:"Distinct roster rows",color:"#1f4e79"},
+    {label:"Oriented · selected campaign",value:oriented,note:campaign||"No campaign selected",color:"#2f9e44"},
+    {label:"Orientation rate",value:`${rows.length?Math.round(oriented/rows.length*100):0}%`,note:"Oriented records / filtered roster",color:"#4c6ef5"},
+    {label:"Female influencers",value:female,note:`${rows.length?Math.round(female/rows.length*100):0}% of filtered roster`,color:"#d63384"},
+    {label:"Supported refusal coverage",value:refusalYes,note:`${refusalResponses} yes/no responses`,color:"#e67700"},
+    {label:"Refusals covered",value:sumField(rows,"refusalCovered").toLocaleString(),note:`${sumField(rows,"videos")} video messages recorded`,color:"#7950f2"}
+  ];
+  $("kpis").innerHTML=cards.map(card=>`<div class="kpi" style="--kpi-color:${card.color}"><div class="label">${escapeHtml(card.label)}</div><div class="value">${card.value}</div><div class="note">${escapeHtml(card.note)}</div></div>`).join("");
+}
+function makeChart(id,type,data,options){
+  destroyChart(id);
+  state.charts[id]=new Chart($(id),{type,data,options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:"bottom"},tooltip:{mode:"index",intersect:false}},...options}});
+}
+function renderCharts(rows){
+  const campaigns=state.campaigns;
+  makeChart("campaignChart","bar",{
+    labels:campaigns,
+    datasets:[{label:"Oriented",data:campaigns.map(campaign=>rows.filter(row=>norm(row.orientations[campaign])==="ORIENTED").length),backgroundColor:"#2f9e44",borderRadius:5}]
+  },{scales:{x:{grid:{display:false},ticks:{maxRotation:25,minRotation:0}},y:{beginAtZero:true,ticks:{precision:0},title:{display:true,text:"Influencers"}}}});
+  const genderCounts=new Map();
+  rows.forEach(row=>{const label=row.gender||"Not stated";genderCounts.set(label,(genderCounts.get(label)||0)+1)});
+  makeChart("genderChart","doughnut",{labels:[...genderCounts.keys()],datasets:[{data:[...genderCounts.values()],backgroundColor:["#4c6ef5","#f06595","#adb5bd","#20c997"]}]},{cutout:"58%"});
+  const occupationCounts=new Map();
+  rows.forEach(row=>{if(row.occupation)occupationCounts.set(row.occupation,(occupationCounts.get(row.occupation)||0)+1)});
+  const occupations=[...occupationCounts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12).reverse();
+  makeChart("occupationChart","bar",{labels:occupations.map(item=>item[0]),datasets:[{label:"Influencers",data:occupations.map(item=>item[1]),backgroundColor:"#4c6ef5",borderRadius:4}]},{indexAxis:"y",plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,ticks:{precision:0}},y:{grid:{display:false}}}});
+  const supportIndicators=[
+    {label:"Refusal coverage",field:"refusalSupport"},
+    {label:"Boycott resolution",field:"boycottSupport"},
+    {label:"Cross-border influence",field:"crossBorder"}
+  ];
+  const supportTypes=["Yes","No","Other / not stated"];
+  makeChart("supportChart","bar",{
+    labels:supportIndicators.map(item=>item.label),
+    datasets:supportTypes.map((type,index)=>({label:type,data:supportIndicators.map(item=>rows.filter(row=>{
+      const value=norm(row[item.field]);
+      return index===0?/^YES?$/.test(value):index===1?/^NO$/.test(value):!/^YES?$|^NO$/.test(value);
+    }).length),backgroundColor:["#2f9e44","#e03131","#adb5bd"][index]}))
+  },{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,ticks:{precision:0}}}});
+}
+function renderMap(rows){
+  if(!state.map||!state.features.length)return;
+  const counts=new Map();
+  rows.forEach(row=>counts.set(districtKey(row.district),(counts.get(districtKey(row.district))||0)+1));
+  const max=Math.max(1,...counts.values());
+  const selected=$("districtFilter").value;
+  if(state.mapLayer)state.map.removeLayer(state.mapLayer);
+  state.mapLayer=L.geoJSON(state.features,{
+    style:feature=>{
+      const district=districtKey(feature.properties.WHO_DIST_N||"");
+      const count=counts.get(district)||0,ratio=count/max;
+      const fill=count===0?"#e5e7eb":ratio>.7?"#1d4ed8":ratio>.4?"#3b82f6":ratio>.18?"#93c5fd":"#bfdbfe";
+      return {color:"#526171",weight:.8,fillColor:fill,fillOpacity:(selected&&district!==selected)?0.22:0.78};
+    },
+    onEachFeature:(feature,layer)=>{
+      const name=String(feature.properties.WHO_DIST_N||"Unknown"),count=counts.get(districtKey(name))||0;
+      layer.bindTooltip(`${escapeHtml(name)}: ${count.toLocaleString()} influencers`);
+      layer.on("click",()=>{
+        const match=state.districts.find(district=>districtKey(district)===districtKey(name));
+        if(match){$("districtFilter").value=districtKey(match);render()}
+      });
+    }
+  }).addTo(state.map);
+  if(selected){
+    const feature=state.features.find(item=>districtKey(item.properties.WHO_DIST_N)===selected);
+    if(feature){const bounds=L.geoJSON(feature).getBounds();if(bounds.isValid())state.map.fitBounds(bounds,{padding:[14,14],maxZoom:9})}
+  }
+}
+function renderDistrictTable(rows){
+  const grouped=new Map();
+  rows.forEach(row=>{
+    const key=districtKey(row.district);
+    if(!grouped.has(key))grouped.set(key,{name:row.district,total:0,oriented:0,female:0,refusalYes:0,covered:0});
+    const item=grouped.get(key);
+    item.total++;
+    item.oriented+=norm(row.orientations[selectedCampaign()])==="ORIENTED"?1:0;
+    item.female+=/^F(EMALE)?$/.test(norm(row.gender))?1:0;
+    item.refusalYes+=/^YES?$/.test(norm(row.refusalSupport))?1:0;
+    item.covered+=row.refusalCovered;
+  });
+  const items=[...grouped.values()].sort((a,b)=>b.total-a.total);
+  $("tableNote").textContent=`${items.length} districts · selected campaign: ${selectedCampaign()}`;
+  $("districtRows").innerHTML=items.length?items.map(item=>`<tr><td>${escapeHtml(item.name)}</td><td>${item.total.toLocaleString()}</td><td>${item.oriented.toLocaleString()}</td><td>${item.female.toLocaleString()}</td><td>${item.refusalYes.toLocaleString()}</td><td>${item.covered.toLocaleString()}</td></tr>`).join(""):'<tr><td colspan="6">No district data for these filters.</td></tr>';
+}
+function render(){
+  const rows=filteredRows();
+  renderKpis(rows);
+  renderCharts(rows);
+  renderMap(rows);
+  renderDistrictTable(rows);
+  $("loadStatus").textContent=`Showing ${rows.length.toLocaleString()} of ${state.rows.length.toLocaleString()} influencers · ${state.campaigns.length} orientation campaigns`;
+}
+async function loadData(){
+  const response=await fetch(SHEET_URL,{cache:"no-store"});
+  if(!response.ok)throw new Error(`The orientation sheet returned HTTP ${response.status}.`);
+  const table=Papa.parse(await response.text(),{header:false,skipEmptyLines:false});
+  if(table.errors.length)throw new Error(`Could not parse the orientation sheet: ${table.errors[0].message}`);
+  const rows=table.data;
+  const headerRow=rows.findIndex(row=>{
+    const headers=row.map(normHeader);
+    return headers.includes("districtname")&&headers.includes("influencername")&&headers.includes("genderofkeyinfluencer");
+  });
+  if(headerRow<0)throw new Error("Could not find the orientation sheet header row.");
+  const headers=rows[headerRow].map(value=>String(value??"").trim());
+  const col={
+    district:findColumn(headers,name=>name==="districtname"),
+    town:findColumn(headers,name=>name==="townname"),
+    uc:findColumn(headers,name=>name==="ucname"),
+    gender:findColumn(headers,name=>name==="genderofkeyinfluencer"),
+    occupation:findColumn(headers,name=>name==="typeoccupation"),
+    refusalSupport:findColumn(headers,name=>name==="supportedinrefusalcoverages"),
+    refusalCovered:findColumn(headers,name=>name.includes("refusalscovered")),
+    boycottSupport:findColumn(headers,name=>name==="supportprovidedinboycottresolution"),
+    videos:findColumn(headers,name=>name.includes("videomessagesrecorded")),
+    crossBorder:findColumn(headers,name=>name.includes("crossborderinfluence"))
+  };
+  const campaignColumns=headers.map((label,index)=>({label,index,sort:campaignSort(label)}))
+    .filter(item=>/^(SNID|NID)\b/i.test(item.label)&&item.sort<Number.MAX_SAFE_INTEGER)
+    .sort((a,b)=>a.sort-b.sort||a.index-b.index);
+  if(col.district<0||col.gender<0||col.occupation<0||!campaignColumns.length)throw new Error("The orientation sheet is missing district, profile or campaign columns.");
+  const read=(row,index)=>index<0?"":String(row[index]??"").trim();
+  const records=rows.slice(headerRow+1).map(row=>({
+    district:read(row,col.district),town:read(row,col.town),uc:read(row,col.uc),gender:read(row,col.gender),occupation:read(row,col.occupation),
+    refusalSupport:read(row,col.refusalSupport),refusalCovered:number(read(row,col.refusalCovered)),boycottSupport:read(row,col.boycottSupport),
+    videos:number(read(row,col.videos)),crossBorder:read(row,col.crossBorder),
+    orientations:Object.fromEntries(campaignColumns.map(item=>[item.label,read(row,item.index)]))
+  })).filter(row=>row.district&&(row.gender||row.occupation||Object.values(row.orientations).some(Boolean)));
+  if(!records.length)throw new Error("The orientation sheet contains no analyzable influencer records.");
+  state.rows=records;
+  state.campaigns=campaignColumns.map(item=>item.label);
+  state.districts=[...new Map(records.map(row=>[districtKey(row.district),row.district])).values()].sort((a,b)=>a.localeCompare(b));
+  const [shapefile]=await Promise.all([shp(new URL("data/shp/districts.zip",location.href).href)]);
+  const collection=Array.isArray(shapefile)?shapefile[0]:shapefile;
+  if(!collection||!Array.isArray(collection.features))throw new Error("The district boundary file contains no map features.");
+  state.features=collection.features;
+  $("campaignFilter").innerHTML=state.campaigns.map(campaign=>`<option value="${escapeHtml(campaign)}">${escapeHtml(campaign)}</option>`).join("");
+  $("campaignFilter").value=state.campaigns[state.campaigns.length-1];
+  $("districtFilter").innerHTML='<option value="">All districts</option>'+state.districts.map(district=>`<option value="${escapeHtml(districtKey(district))}">${escapeHtml(district)}</option>`).join("");
+  const genders=[...new Set(records.map(row=>row.gender).filter(Boolean))].sort();
+  $("genderFilter").innerHTML='<option value="">All genders</option>'+genders.map(gender=>`<option value="${escapeHtml(norm(gender))}">${escapeHtml(gender)}</option>`).join("");
+  const occupations=[...new Set(records.map(row=>row.occupation).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  $("occupationFilter").innerHTML='<option value="">All types</option>'+occupations.map(occupation=>`<option value="${escapeHtml(occupation)}">${escapeHtml(occupation)}</option>`).join("");
+  ["campaignFilter","districtFilter","genderFilter","occupationFilter"].forEach(id=>$(id).disabled=false);
+  state.map=L.map("influencerMap",{scrollWheelZoom:false}).setView([34.2,71.5],6);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"&copy; OpenStreetMap contributors"}).addTo(state.map);
+  const bounds=L.geoJSON(state.features).getBounds();if(bounds.isValid())state.map.fitBounds(bounds,{padding:[10,10]});
+  $("districtFilter").addEventListener("change",render);
+  $("genderFilter").addEventListener("change",render);
+  $("occupationFilter").addEventListener("change",render);
+  $("campaignFilter").addEventListener("change",render);
+  render();
+}
+loadData().catch(error=>{
+  console.error("Influencer Orientation dashboard failed to load",error);
+  $("errorBanner").textContent=`Could not load Influencer Orientation analysis: ${error.message||error}`;
+  $("errorBanner").style.display="block";
+  $("loadStatus").textContent="Data could not be loaded.";
+});
+</script>
+<script src="dashboard-export.js"></script>
+</body>
+</html>

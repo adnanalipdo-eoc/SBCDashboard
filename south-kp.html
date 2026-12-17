@@ -104,12 +104,14 @@
       <a href="activities.html" class="side-link" title="Activities"><span class="side-icon" aria-hidden="true">▦</span><span class="side-label">Activities</span></a>
       <a href="leftover.html" class="side-link" title="Leftover"><span class="side-icon" aria-hidden="true">▤</span><span class="side-label">Leftover</span></a>
       <a href="south-kp.html" class="side-link" aria-current="page" title="SKP UC Categorization"><span class="side-icon" aria-hidden="true">◈</span><span class="side-label">SKP UC Categorization</span></a>
+      <a href="influencer-orientation.html" class="side-link" title="Influencer Orientation"><span class="side-icon" aria-hidden="true">◎</span><span class="side-label">Influencer Orientation</span></a>
     </div>
     <p class="side-section-title">EXPORT DATA</p>
     <details class="side-panel side-panel-export" open>
       <summary title="Export filtered data"><span class="side-icon" aria-hidden="true">⇩</span><span class="side-label">Export data</span><span class="side-caret" aria-hidden="true">−</span></summary>
       <div class="side-submenu">
         <button id="exportCsv" type="button" disabled><span class="side-icon" aria-hidden="true">▤</span><span class="side-label">Filtered CSV</span></button>
+        <button type="button" data-full-dashboard-ppt title="Download one editable PowerPoint report for all dashboard pages"><span class="side-icon" aria-hidden="true">▧</span><span class="side-label">All Pages PowerPoint</span></button>
       </div>
     </details>
   </nav>
@@ -537,5 +539,6 @@ $("searchFilter").addEventListener("input",()=>renderTable(selectedCampaign()));
 $("exportCsv").addEventListener("click",exportFilteredCsv);
 initialize();
 </script>
+<script src="dashboard-export.js"></script>
 </body>
 </html>

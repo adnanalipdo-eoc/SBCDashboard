@@ -99,6 +99,7 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
       <a href="activities.html" class="side-link" title="Activities"><span class="side-icon" aria-hidden="true">▦</span><span class="side-label">Activities</span></a>
       <a href="leftover.html" class="side-link" aria-current="page" title="Leftover"><span class="side-icon" aria-hidden="true">▤</span><span class="side-label">Leftover</span></a>
       <a href="south-kp.html" class="side-link" title="SKP UC Categorization"><span class="side-icon" aria-hidden="true">◈</span><span class="side-label">SKP UC Categorization</span></a>
+      <a href="influencer-orientation.html" class="side-link" title="Influencer Orientation"><span class="side-icon" aria-hidden="true">◎</span><span class="side-label">Influencer Orientation</span></a>
     </div>
     <p class="side-section-title">EXPORT DATA</p>
     <details class="side-panel side-panel-export" open>
@@ -106,6 +107,7 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
       <div class="side-submenu">
         <button type="button" id="exportPptBtn" title="Export current Leftover report to PowerPoint" disabled><span class="side-icon" aria-hidden="true">▧</span><span class="side-label">PowerPoint</span></button>
         <button type="button" id="exportExcelBtn" title="Export current Leftover report to Excel" disabled><span class="side-icon" aria-hidden="true">▦</span><span class="side-label">Excel</span></button>
+        <button type="button" data-full-dashboard-ppt title="Download one editable PowerPoint report for all dashboard pages"><span class="side-icon" aria-hidden="true">▧</span><span class="side-label">All Pages PowerPoint</span></button>
       </div>
     </details>
   </nav>
@@ -605,5 +607,6 @@ async function exportExcel(){
   }
 }
 </script>
+<script src="dashboard-export.js"></script>
 </body>
 </html>
