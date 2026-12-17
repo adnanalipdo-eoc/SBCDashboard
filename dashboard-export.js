@@ -18,43 +18,58 @@
      ya page par window.getDashboardFilters=()=>({campaign:[...],district:[...]}) define kar dein. */
   const FILTER_SELECTORS={
     campaign:'#campaignFilter,#campaign,select[data-filter="campaign"],select[id*="campaign" i],select[name*="campaign" i]',
-    district:'#districtFilter,#district,select[data-filter="district"],select[id*="district" i],select[name*="district" i]'
+    district:'#districtFilter,#district,select[data-filter="district"],select[id*="district" i],select[name*="district" i]',
+    tehsil:'#tehsilFilter,#tehsil,select[data-filter="tehsil"],select[id*="tehsil" i],select[name*="tehsil" i]',
+    uc:'#ucFilter,#uc,select[data-filter="uc"],select[id^="uc" i],select[name^="uc" i]'
   };
   // Jab koi campaign select na ho to district slides: "latest" (sirf latest campaign) ya "all" (cumulative)
   const NO_CAMPAIGN_DISTRICT_MODE="latest";
-  let ACTIVE={campaign:[],district:[]};
+  let ACTIVE={campaign:[],district:[],tehsil:[],uc:[]};
+  const inOpt=(row,key,list)=>!list.length||row[key]===undefined||inList(row[key],list);
   const isAllValue=value=>{const t=String(value??"").trim().toLowerCase();return !t||t==="all"||/^(all|any)\b/.test(t)||/^(select|choose|--)/.test(t)};
   const inList=(value,list)=>!list.length||list.some(item=>norm(item)===norm(value));
   const campaignKey=text=>{const t=String(text??"");const type=t.match(/\b(snid|nid)\b/i);return {n:norm(t),ord:campaignOrder(t),type:type?type[1].toLowerCase():""}};
   // "NID Dec 26" == "NID Dec 2026" == "nid dec-2026" (same type, month and year)
   const campaignMatch=(a,b)=>{const x=campaignKey(a),y=campaignKey(b);return x.n===y.n||(x.ord<Number.MAX_SAFE_INTEGER&&x.ord===y.ord&&(!x.type||!y.type||x.type===y.type))};
   const inCampaigns=(value,list)=>!list.length||list.some(item=>campaignMatch(item,value));
-  // Fallback: page par jo select / checked / active options hain unka text jama karo (campaign aur district dono ke liye)
+  // Visible check: fixed/sticky toolbars mein offsetParent null hota hai, isliye getClientRects use karte hain
+  const isVisible=el=>el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden"&&!el.closest("[data-full-report-scope]");
+  // Fallback: page par jo select / checked / active / custom-dropdown values hain unka text jama karo
   function collectActiveTexts(accept){
     const out=new Set();
-    const ok=text=>{text=String(text||"").trim();return text.length>0&&text.length<=40&&!isAllValue(text)&&accept(text)};
-    const visible=el=>el.offsetParent!==null&&!el.closest("[data-full-report-scope]");
+    const ok=text=>{text=String(text||"").replace(/\s+/g," ").trim();return text.length>0&&text.length<=40&&!isAllValue(text)&&accept(text)};
+    const add=text=>{if(ok(text))out.add(String(text).replace(/\s+/g," ").trim())};
     document.querySelectorAll("select").forEach(el=>{
-      if(el.hasAttribute("data-full-report-scope")||!visible(el))return;
-      [...el.selectedOptions].forEach(o=>{if(ok(o.textContent))out.add(o.textContent.trim());else if(ok(o.value))out.add(o.value.trim())});
+      if(el.hasAttribute("data-full-report-scope")||!isVisible(el))return;
+      [...el.selectedOptions].forEach(o=>{if(ok(o.textContent))add(o.textContent);else add(o.value)});
     });
     document.querySelectorAll("input[type=radio]:checked,input[type=checkbox]:checked").forEach(el=>{
-      const text=(el.labels&&el.labels[0]?el.labels[0].textContent:"")||el.value;
-      if(ok(text))out.add(text.trim());
+      add((el.labels&&el.labels[0]?el.labels[0].textContent:"")||el.value);
     });
     document.querySelectorAll('.active,.selected,.is-active,.is-selected,[aria-pressed="true"],[aria-selected="true"],[aria-checked="true"]').forEach(el=>{
-      if(el.children.length>2||!visible(el))return;
-      if(ok(el.textContent))out.add(el.textContent.trim());
+      if(el.children.length>2||!isVisible(el))return;
+      add(el.textContent);
+    });
+    // custom dropdowns: select2 / choices.js / tom-select / combobox / dropdown buttons / text-month-date inputs
+    document.querySelectorAll('.select2-selection__rendered,.choices__list--single .choices__item,.ts-control .item,[role="combobox"],[aria-haspopup="listbox"],[aria-haspopup="true"],.dropdown-toggle,summary,input[type=text],input[type=search],input[type=month],input[type=date]').forEach(el=>{
+      if(!isVisible(el))return;
+      add(el.tagName==="INPUT"?el.value:el.textContent);
     });
     return [...out];
   }
   const isCampaignText=text=>campaignOrder(text)<Number.MAX_SAFE_INTEGER;
-  // District candidates sirf tab use hote hain jab unka naam data ke asli district names se match kare
+  // Page se mile candidates tabhi filter banenge jab unka naam data ke asli district / campaign names se match kare
   function resolveDistricts(districts){
-    if(ACTIVE.district.length||!ACTIVE.districtCandidates||!ACTIVE.districtCandidates.length)return;
+    if(ACTIVE.district.length||ACTIVE.lockDistrict||ACTIVE.districtDone)return;
+    ACTIVE.districtDone=true;
     const known=new Set(districts.map(name=>norm(name)));
-    ACTIVE.district=ACTIVE.districtCandidates.filter(name=>known.has(norm(name)));
-    ACTIVE.districtCandidates=[];
+    ACTIVE.district=(ACTIVE.pool||[]).filter(name=>!isCampaignText(name)&&known.has(norm(name)));
+  }
+  function resolveCampaigns(campaigns){
+    if(ACTIVE.campaign.length||ACTIVE.lockCampaign||ACTIVE.campaignDone)return;
+    ACTIVE.campaignDone=true;
+    const names=[...new Set(campaigns.map(name=>String(name??"").trim()).filter(Boolean))];
+    ACTIVE.campaign=(ACTIVE.pool||[]).filter(text=>names.some(name=>campaignMatch(text,name)));
   }
   function readFilters(){
     const custom=typeof window.getDashboardFilters==="function"?window.getDashboardFilters():null;
@@ -63,21 +78,23 @@
       if(custom&&custom[kind]!=null)raw=custom[kind];
       else{
         const els=[...document.querySelectorAll(FILTER_SELECTORS[kind])].filter(el=>!el.hasAttribute("data-full-report-scope"));
-        const el=els.find(item=>item.offsetParent!==null)||els[0];
+        const el=els.find(isVisible)||els[0];
         if(!el)return [];
         raw=[...el.selectedOptions].flatMap(option=>[option.value,option.textContent]);
       }
       return [...new Set((Array.isArray(raw)?raw:[raw]).map(value=>String(value??"").trim()).filter(value=>value&&!isAllValue(value)))];
     };
-    const found={campaign:pick("campaign"),district:pick("district")};
-    if(!found.campaign.length&&!(custom&&custom.campaign!=null))found.campaign=collectActiveTexts(isCampaignText);
-    found.districtCandidates=(!found.district.length&&!(custom&&custom.district!=null))?collectActiveTexts(text=>!isCampaignText(text)):[];
+    const found={campaign:pick("campaign"),district:pick("district"),tehsil:pick("tehsil"),uc:pick("uc")};
+    found.lockCampaign=!!(custom&&custom.campaign!=null);
+    found.lockDistrict=!!(custom&&custom.district!=null);
+    if(!found.campaign.length&&!found.lockCampaign)found.campaign=collectActiveTexts(isCampaignText);
+    found.pool=collectActiveTexts(()=>true);
     console.info("[SBC export] filters detected:",found);
-    if(!found.campaign.length&&!found.district.length)console.warn("[SBC export] No filter detected. Selects on page:",[...document.querySelectorAll("select")].map(el=>el.id||el.name||el.className));
+    if(!found.campaign.length&&!found.district.length&&!found.pool.length)console.warn("[SBC export] No filter detected. Selects on page:",[...document.querySelectorAll("select")].map(el=>({id:el.id,name:el.name,visible:isVisible(el),value:el.value})));
     return found;
   }
-  const filterNote=()=>[ACTIVE.campaign.length?`Campaign: ${ACTIVE.campaign.join(", ")}`:"",ACTIVE.district.length?`District: ${ACTIVE.district.join(", ")}`:""].filter(Boolean).join("  |  ");
-  const filterTag=()=>{const t=[...ACTIVE.campaign,...ACTIVE.district].join("_").replace(/[^A-Za-z0-9]+/g,"_").replace(/^_|_$/g,"").slice(0,60);return t?`_${t}`:""};
+  const filterNote=()=>[ACTIVE.campaign.length?`Campaign: ${ACTIVE.campaign.join(", ")}`:"",ACTIVE.district.length?`District: ${ACTIVE.district.join(", ")}`:"",ACTIVE.tehsil.length?`Tehsil: ${ACTIVE.tehsil.join(", ")}`:"",ACTIVE.uc.length?`UC: ${ACTIVE.uc.join(", ")}`:""].filter(Boolean).join("  |  ");
+  const filterTag=()=>{const t=[...ACTIVE.campaign,...ACTIVE.district,...ACTIVE.tehsil,...ACTIVE.uc].join("_").replace(/[^A-Za-z0-9]+/g,"_").replace(/^_|_$/g,"").slice(0,60);return t?`_${t}`:""};
 
   function loadScript(src,globalNames){
     const found=globalNames.map(name=>window[name]).find(Boolean);
@@ -168,8 +185,8 @@
   }
 
   function readDashboard(rows){
-    resolveDistricts(rows.map(row=>row.district));
-    rows=rows.filter(row=>inCampaigns(row.campaign,ACTIVE.campaign)&&inList(row.district,ACTIVE.district));
+    resolveDistricts(rows.map(row=>row.district));resolveCampaigns(rows.map(row=>row.campaign));
+    rows=rows.filter(row=>inCampaigns(row.campaign,ACTIVE.campaign)&&inList(row.district,ACTIVE.district)&&inOpt(row,"tehsil",ACTIVE.tehsil)&&inOpt(row,"uc",ACTIVE.uc));
     if(!rows.some(row=>row.campaign&&row.district))throw new Error(`PMC / Refusal data: no records for the selected filters (${filterNote()||"none"}).`);
     const campaigns=new Map();
     rows.filter(row=>row.campaign&&row.district).forEach(row=>{
@@ -247,11 +264,13 @@
     }
     if(!matrix)throw new Error("Could not find the South KP UC categorization table.");
     const categories=["Green","Black","ComVI","CIBO/CIM","Unassigned"];
+    resolveCampaigns(matrix[0].slice(4).map(value=>String(value??"")));
     const campaigns=matrix[0].slice(4).map((label,index)=>({label:String(label??"").trim(),index:index+4,sort:campaignOrder(label)}))
       .filter(item=>item.label&&inCampaigns(item.label,ACTIVE.campaign)).sort((a,b)=>a.sort-b.sort||a.index-b.index);
     if(!campaigns.length)throw new Error(`SKP UC Categorization: no campaign column matches the selected filter (${filterNote()||"none"}).`);
     resolveDistricts(matrix.slice(1).map(row=>String(row[0]??"")));
-    const rows=matrix.slice(1).filter(row=>String(row[0]??"").trim()&&String(row[2]??"").trim()&&inList(row[0],ACTIVE.district));
+    const rows=matrix.slice(1).filter(row=>String(row[0]??"").trim()&&String(row[2]??"").trim()&&inList(row[0],ACTIVE.district)&&inList(row[1],ACTIVE.tehsil)&&inList(row[2],ACTIVE.uc));
+    if(!rows.length)throw new Error(`SKP UC Categorization: no union councils for the selected filters (${filterNote()||"none"}).`);
     const series=campaigns.map(campaign=>{
       const counts=Object.fromEntries(categories.map(category=>[category,0]));
       rows.forEach(row=>{
@@ -279,6 +298,7 @@
       refusals:getIndex(name=>name.includes("refusalscovered")),boycott:getIndex(name=>name==="supportprovidedinboycottresolution"),
       cross:getIndex(name=>name.includes("crossborderinfluence")),videos:getIndex(name=>name.includes("videomessagesrecorded"))
     };
+    resolveCampaigns(headers);
     const campaigns=headers.map((label,index)=>({label,index,sort:campaignOrder(label)}))
       .filter(item=>/^(SNID|NID)\b/i.test(item.label)&&item.sort<Number.MAX_SAFE_INTEGER&&inCampaigns(item.label,ACTIVE.campaign))
       .sort((a,b)=>a.sort-b.sort||a.index-b.index);
@@ -341,7 +361,7 @@
           const csv=await parseCsv(url.href,`Leftover campaign "${sheet.name}"`);
           return readLeftover(csv.data,csv.meta.fields,sheet.name).rows;
         }));
-        const allLeftover=sheets.flat();resolveDistricts(allLeftover.map(row=>row.district));
+        const allLeftover=sheets.flat();resolveDistricts(allLeftover.map(row=>row.district));resolveCampaigns(allLeftover.map(row=>row.campaign));
         return {leftover:summarizeLeftover(allLeftover.filter(row=>inCampaigns(row.campaign,ACTIVE.campaign)&&inList(row.district,ACTIVE.district)))};
       },
       southKp:async()=>({skp:await readSouthKp()}),
@@ -361,15 +381,18 @@
     const useAll=ACTIVE.campaign.length>0||NO_CAMPAIGN_DISTRICT_MODE==="all";
     const latestName=latest?latest.campaign:"";
     const name=useAll?(dash.series.length===1?dash.series[0].campaign:"All campaigns (cumulative)"):latestName;
+    // Ek hi district select ho to district-wise ki jagah us district ke UC-wise breakdown dikhao
+    const byUc=ACTIVE.district.length===1&&dash.rows.some(row=>String(row.uc||"").trim());
+    const keyOf=row=>byUc?(String(row.uc||"").trim()||"Unknown UC"):String(row.district).trim();
     const map=new Map();
     dash.rows.filter(row=>(useAll||String(row.campaign||"").trim()===latestName)&&row.district).forEach(row=>{
-      const key=String(row.district).trim();
+      const key=keyOf(row);
       if(!map.has(key))map.set(key,{district:key,pmcRep:0,pmcCov:0,refRep:0,refCov:0});
       const item=map.get(key);
       item.pmcRep+=number(row.pmc_reported);item.pmcCov+=number(row.pmc_covered);
       item.refRep+=number(row.refusal_clusters_reported);item.refCov+=number(row.refusal_clusters_covered);
     });
-    return {campaign:name,items:[...map.values()].sort((a,b)=>a.district.localeCompare(b.district))};
+    return {campaign:name,unit:byUc?"UC":"District",items:[...map.values()].sort((a,b)=>a.district.localeCompare(b.district,undefined,{numeric:true}))};
   }
 
   function addCover(pptx,data,total){
@@ -396,6 +419,7 @@
   function addDashboardSlides(pptx,data,total,page){
     const series=data.dashboard.series,totals=data.dashboard.totals;
     const pctOf=(a,b)=>b?Math.round(a/b*100):0;
+    const trend=series.length>1?pptx.ChartType.line:pptx.ChartType.bar;
     const left={x:.55,y:2.7,w:6.0,h:4.3},right={x:6.78,y:2.7,w:6.0,h:4.3},full={x:.55,y:1.4,w:12.23,h:5.6};
     let slide=pptx.addSlide();
     addHeader(slide,pptx,"PMC and Refusal Clusters","Campaign totals across the dashboard dataset",page,total);
@@ -406,38 +430,39 @@
       {label:"Clusters covered",value:display(totals.refCov),note:`${pctOf(totals.refCov,totals.refRep)}% coverage`,color:COLORS.red}
     ]);
     const labels=series.map(item=>item.campaign);
-    addEditableChart(slide,pptx,pptx.ChartType.line,"PMC reported vs covered",labels,[
+    addEditableChart(slide,pptx,trend,"PMC reported vs covered",labels,[
       {name:"Reported",values:series.map(item=>item.pmcRep),color:COLORS.teal},
       {name:"Covered",values:series.map(item=>item.pmcCov),color:COLORS.orange}
     ],left,{});
-    addEditableChart(slide,pptx,pptx.ChartType.line,"Refusal clusters reported vs covered",labels,[
+    addEditableChart(slide,pptx,trend,"Refusal clusters reported vs covered",labels,[
       {name:"Reported",values:series.map(item=>item.refRep),color:COLORS.teal},
       {name:"Covered",values:series.map(item=>item.refCov),color:COLORS.orange}
     ],right,{});
     addFooter(slide,`Includes ${display(data.dashboard.rows.length)} district / UC campaign records and ${display(totals.children)} children reported.`);
 
     const dist=districtTotals(data.dashboard),names=dist.items.map(item=>item.district);
+    const unit=dist.unit,unitLow=unit==="UC"?"UC":"district";
     const rot=names.length>12?{catAxisLabelRotate:-45}:{};
     slide=pptx.addSlide();
-    addHeader(slide,pptx,"District-wise PMCs",`Reported vs covered | ${dist.campaign||"latest campaign"}`,page+1,total);
-    addEditableChart(slide,pptx,pptx.ChartType.bar,"PMCs by district",names,[
+    addHeader(slide,pptx,`${unit}-wise PMCs`,`Reported vs covered | ${dist.campaign||"latest campaign"}`,page+1,total);
+    addEditableChart(slide,pptx,pptx.ChartType.bar,`PMCs by ${unitLow}`,names,[
       {name:"Reported",values:dist.items.map(item=>item.pmcRep),color:COLORS.teal},
       {name:"Covered",values:dist.items.map(item=>item.pmcCov),color:COLORS.orange}
     ],full,rot);
     slide=pptx.addSlide();
-    addHeader(slide,pptx,"District-wise Refusal Clusters",`Reported vs covered | ${dist.campaign||"latest campaign"}`,page+2,total);
-    addEditableChart(slide,pptx,pptx.ChartType.bar,"Refusal clusters by district",names,[
+    addHeader(slide,pptx,`${unit}-wise Refusal Clusters`,`Reported vs covered | ${dist.campaign||"latest campaign"}`,page+2,total);
+    addEditableChart(slide,pptx,pptx.ChartType.bar,`Refusal clusters by ${unitLow}`,names,[
       {name:"Reported",values:dist.items.map(item=>item.refRep),color:COLORS.orange},
       {name:"Covered",values:dist.items.map(item=>item.refCov),color:COLORS.teal}
     ],full,rot);
     const top=key=>[...dist.items].sort((a,b)=>b[key]-a[key]).slice(0,5).reverse();
     const topPmc=top("pmcRep"),topRef=top("refRep");
     slide=pptx.addSlide();
-    addHeader(slide,pptx,"Top 5 Districts",`By PMCs and by refusal clusters | ${dist.campaign||"latest campaign"}`,page+3,total);
-    addEditableChart(slide,pptx,pptx.ChartType.bar,"Top 5 districts: PMCs",topPmc.map(item=>item.district),[
+    addHeader(slide,pptx,`Top 5 ${unit}s`,`By PMCs and by refusal clusters | ${dist.campaign||"latest campaign"}`,page+3,total);
+    addEditableChart(slide,pptx,pptx.ChartType.bar,`Top 5 ${unitLow}s: PMCs`,topPmc.map(item=>item.district),[
       {name:"PMCs",values:topPmc.map(item=>item.pmcRep),color:COLORS.teal}
     ],{x:.55,y:1.4,w:6.0,h:5.6},{horizontal:true});
-    addEditableChart(slide,pptx,pptx.ChartType.bar,"Top 5 districts: refusal clusters",topRef.map(item=>item.district),[
+    addEditableChart(slide,pptx,pptx.ChartType.bar,`Top 5 ${unitLow}s: refusal clusters`,topRef.map(item=>item.district),[
       {name:"Refusal clusters",values:topRef.map(item=>item.refRep),color:COLORS.orange}
     ],{x:6.78,y:1.4,w:6.0,h:5.6},{horizontal:true});
   }
