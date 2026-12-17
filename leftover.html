@@ -9,7 +9,6 @@
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/shpjs@4.0.4/dist/shp.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root{--navy:#0A1450;--bg:#F3F3F3;--border:#dde2e8;--text:#222}
@@ -104,8 +103,6 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
     <details class="side-panel side-panel-export" open>
       <summary title="Export data"><span class="side-icon" aria-hidden="true">⇩</span><span class="side-label">Export data</span><span class="side-caret" aria-hidden="true">−</span></summary>
       <div class="side-submenu">
-        <button type="button" id="exportPptBtn" title="Export current Leftover report to PowerPoint" disabled><span class="side-icon" aria-hidden="true">▧</span><span class="side-label">PowerPoint</span></button>
-        <button type="button" id="exportExcelBtn" title="Export current Leftover report to Excel" disabled><span class="side-icon" aria-hidden="true">▦</span><span class="side-label">Excel</span></button>
         <label class="side-label" style="display:grid;gap:4px;padding:4px 2px;color:#6b7785;font-size:11px">Report scope
           <select data-full-report-scope aria-label="Select pages for export" style="width:100%;min-width:0;padding:6px;border:1px solid #c9dfd9;border-radius:6px;background:#fff;color:#1f2933;font:inherit">
             <option value="all">All Pages</option><option value="dashboard">PMC and Refusal Clusters</option><option value="leftover">Leftover</option><option value="southKp">SKP UC Categorization</option><option value="influencer">Influencer Orientation</option>
@@ -211,7 +208,7 @@ Promise.all([
   fill('#fc',all.map(r=>r.camp));fill('#fd',all.map(r=>r.dist));fill('#fs',all.map(r=>r.status));fill('#fr',all.map(r=>r.reason));
   ['fc','fd','fs','fr'].forEach(i=>$('#'+i).onchange=render);
   GJ=prep(ucBoundaries);
-  initMaps(districtBoundaries);$('#exportPptBtn').disabled=false;$('#exportExcelBtn').disabled=false;render();
+  initMaps(districtBoundaries);render();
 }).catch(error=>{console.error('Could not load Leftover Dashboard data',error);$('#err').style.display='block';$('#err').innerHTML='Could not read the data file <b>'+esc(DATA_URL)+'</b>. Check that the published Google Sheet is available.';$('#cnt').textContent=''});
 
 function secHTML(s){const k=s.k;return `<section class="sec"><h3>${s.t}</h3>
@@ -329,9 +326,6 @@ function initMaps(districtBoundaries){
 }
 
 $('#refreshBtn').addEventListener('click',()=>window.location.reload());
-$('#exportPptBtn').addEventListener('click',exportPowerPoint);
-$('#exportExcelBtn').addEventListener('click',exportExcel);
-
 async function exportPowerPoint(){
   const button=$('#exportPptBtn');
   button.disabled=true;
