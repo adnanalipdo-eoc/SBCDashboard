@@ -133,7 +133,8 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
 
 <script>
 // DATA SOURCE: Google Sheet "published CSV" link. UC and district boundaries: local map files.
-const DATA_URL='https://docs.google.com/spreadsheets/d/e/2PACX-1vSWZJ_Cdf4_3Ckx-ej3r0y5fpSmZhps5rntujgak8RUHbhaeM5827QWczB5SChFVJ7aYdQnj-kiUHR8/pub?gid=0&single=true&output=csv';
+const DATA_URL='https://docs.google.com/spreadsheets/d/e/2PACX-1vSWZJ_Cdf4_3Ckx-ej3r0y5fpSmZhps5rntujgak8RUHbhaeM5827QWczB5SChFVJ7aYdQnj-kiUHR8/pub?single=true&output=csv';
+const CAMPAIGN_SHEETS_URL='data/leftover-campaign-sheets.json';
 const UC_SHAPE='data/shp/ucs.zip';
 const DISTRICT_SHAPE='data/shp/districts.zip';
 let xlsxLoadPromise=null;
@@ -145,9 +146,9 @@ const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const COL={'Resolved':'#2E9E4F','Partially Resolved':'#F28C28','Not Resolved':'#7A1F2B'};
 const SEV={'Resolved':1,'Partially Resolved':2,'Not Resolved':3};
 const SEC=[{k:'boycott',t:'Leftover due to Boycott',w:'Boycotts'},{k:'security',t:'Leftover due to Security',w:'Security Cases'},{k:'other',t:'Leftover due to Others and HR',w:'Cases'}];
-const FIELDS={campaign:['campaign','round'],district:['districtname','district'],uc:['unioncouncil','ucname','uc'],status:['status','resolutionstatus','boycottstatus'],
+const FIELDS={campaign:['campaign','round','activity'],district:['districtname','district'],uc:['unioncouncil','ucname','uc'],status:['status','resolutionstatus','boycottstatus'],
   reason:['leftoverreason','reasonforleftover','leftoverdueto','reasontype','reasoncategory','leftover','reason'],detail:['reasonindetail','boycottreasonindetail','reasondetail','detail'],
-  actions:['actionsorefforts','actionsefforts','actions','efforts'],target:['target'],cov:['coverage','covered'],sna:['stillna'],sref:['stillref'],smiss:['stillmissed']};
+  actions:['actionsorefforts','actionsefforts','actions','efforts'],target:['target'],cov:['coverage','covered'],sna:['stillna'],sref:['stillref'],smiss:['finalstillmissed','stillmissed']};
 let all=[],cur=[],charts={},maps={},geo={},lk={},districtLabels={},districtBounds=new Map(),lastMapDistrict=null,GJ=null;
 Chart.register(ChartDataLabels);Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Chart.defaults.color='#444';
 
@@ -185,31 +186,42 @@ async function loadShape(path){
   return Array.isArray(result)?result[0]:result;
 }
 
+async function loadLeftoverRows(){
+  const manifestResponse=await fetch(CAMPAIGN_SHEETS_URL,{cache:'no-store'});
+  if(!manifestResponse.ok)throw new Error(`Campaign sheet list returned HTTP ${manifestResponse.status}.`);
+  const sheets=await manifestResponse.json();
+  if(!Array.isArray(sheets)||!sheets.length)throw new Error('Campaign sheet list is empty or invalid.');
+  const results=await Promise.all(sheets.map(async sheet=>{
+    const url=new URL(DATA_URL);url.searchParams.set('gid',String(sheet.gid));
+    const response=await fetch(url.href,{cache:'no-store'});
+    if(!response.ok)throw new Error(`Campaign sheet "${sheet.name}" returned HTTP ${response.status}.`);
+    const parsed=Papa.parse(decode(await response.arrayBuffer()),{header:true,skipEmptyLines:'greedy',transformHeader:h=>h.trim()});
+    if(parsed.errors.length)throw new Error(`Could not parse campaign sheet "${sheet.name}": ${parsed.errors[0].message}`);
+    const M=mapHeaders(parsed.meta.fields),miss=['district','status','reason'].filter(f=>!M[f]);
+    if(miss.length)throw new Error(`Campaign sheet "${sheet.name}" is missing required columns: ${miss.join(', ')}.`);
+    const g=(o,f)=>M[f]?String(o[M[f]]??'').trim():'';
+    return parsed.data.map(o=>{
+      const t=num(g(o,'target')),c=num(g(o,'cov')),r={camp:g(o,'campaign')||sheet.name,dist:g(o,'district'),uc:g(o,'uc')||'Not stated',status:normStatus(g(o,'status')),
+        reason:g(o,'reason')||'Not stated',detail:g(o,'detail')||'Not stated',act:g(o,'actions'),t,c,na:num(g(o,'sna')),rf:num(g(o,'sref'))};
+      r.ms=M.smiss&&g(o,'smiss')!==''?num(g(o,'smiss')):Math.max(0,t-c);r.sec=secOf(r.reason);return r;
+    }).filter(row=>row.dist);
+  }));
+  return results.flat();
+}
+
 Promise.all([
-  fetch(DATA_URL).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}),
+  loadLeftoverRows(),
   loadShape(UC_SHAPE).catch(error=>{console.error('Could not load UC boundaries',error);return null}),
   loadShape(DISTRICT_SHAPE).catch(error=>{console.error('Could not load district boundaries',error);return null})
-]).then(([b,ucBoundaries,districtBoundaries])=>{
-  const p=Papa.parse(decode(b),{header:true,skipEmptyLines:'greedy',transformHeader:h=>h.trim()});
-  const M=mapHeaders(p.meta.fields),miss=['district','status','reason'].filter(f=>!M[f]);
-  if(miss.length){
-    $('#err').style.display='block';
-    $('#err').innerHTML='Could not find these columns: <b>'+miss.join(', ')+'</b>. Columns found in your file: '+esc(p.meta.fields.join(' | '))+'. Rename your headers (for example District, Status, Leftover Reason) or tell me the exact names.';
-    $('#cnt').textContent='';return;
-  }
-  const g=(o,f)=>M[f]?String(o[M[f]]??'').trim():'';
-  all=p.data.map(o=>{
-    const t=num(g(o,'target')),c=num(g(o,'cov')),r={camp:g(o,'campaign'),dist:g(o,'district'),uc:g(o,'uc')||'Not stated',status:normStatus(g(o,'status')),
-      reason:g(o,'reason')||'Not stated',detail:g(o,'detail')||'Not stated',act:g(o,'actions'),t,c,na:num(g(o,'sna')),rf:num(g(o,'sref'))};
-    r.ms=M.smiss&&g(o,'smiss')!==''?num(g(o,'smiss')):Math.max(0,t-c);r.sec=secOf(r.reason);return r;
-  }).filter(r=>r.dist);
+]).then(([rows,ucBoundaries,districtBoundaries])=>{
+  all=rows;
   $('#main').innerHTML=SEC.map(secHTML).join('');
   const fill=(id,l)=>[...new Set(l.filter(Boolean))].sort().forEach(v=>$(id).add(new Option(v,v)));
   fill('#fc',all.map(r=>r.camp));fill('#fd',all.map(r=>r.dist));fill('#fs',all.map(r=>r.status));fill('#fr',all.map(r=>r.reason));
-  ['fc','fd','fs','fr'].forEach(i=>$('#'+i).onchange=render);
+  ['fc','fd','fs','fr'].forEach(i=>{$('#'+i).value='';$('#'+i).onchange=render});
   GJ=prep(ucBoundaries);
   initMaps(districtBoundaries);render();
-}).catch(error=>{console.error('Could not load Leftover Dashboard data',error);$('#err').style.display='block';$('#err').innerHTML='Could not read the data file <b>'+esc(DATA_URL)+'</b>. Check that the published Google Sheet is available.';$('#cnt').textContent=''});
+}).catch(error=>{console.error('Could not load Leftover Dashboard data',error);$('#err').style.display='block';$('#err').textContent=`Could not load Leftover Dashboard data: ${error.message||error}`;$('#cnt').textContent=''});
 
 function secHTML(s){const k=s.k;return `<section class="sec"><h3>${s.t}</h3>
 <div class="cards" id="${k}-cards"></div>

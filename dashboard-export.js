@@ -1,6 +1,6 @@
 (function(){
   const SOURCES={
-    leftover:"https://docs.google.com/spreadsheets/d/e/2PACX-1vSWZJ_Cdf4_3Ckx-ej3r0y5fpSmZhps5rntujgak8RUHbhaeM5827QWczB5SChFVJ7aYdQnj-kiUHR8/pub?gid=0&single=true&output=csv",
+    leftover:"https://docs.google.com/spreadsheets/d/e/2PACX-1vSWZJ_Cdf4_3Ckx-ej3r0y5fpSmZhps5rntujgak8RUHbhaeM5827QWczB5SChFVJ7aYdQnj-kiUHR8/pub?single=true&output=csv",
     southKp:"https://docs.google.com/spreadsheets/d/e/2PACX-1vS9YKOlcfGB2J7dd4Q1UzncP0UU-gOdeBOkmtPa3kiKslcQzDMgdBxnE3vRWk6JVQ/pub?output=xlsx",
     influencer:"https://docs.google.com/spreadsheets/d/e/2PACX-1vQ20ReitLDEfHdBdElE9rZ_2-ZscPcCsyZ9uZj5S_sXA5uX_UJ7jdJIOZ4T5E5ekizH_Vsua9-xYiL-/pub?output=csv&gid=0"
   };
@@ -120,26 +120,7 @@
     return "";
   }
 
-  function readLeftover(rows,fields){
-    const field={
-      campaign:findField(fields,["campaign","round"]),
-      district:findField(fields,["district","districtname"]),
-      reason:findField(fields,["reasonforleftover","leftoverreason","reasoncategory"]),
-      status:findField(fields,["status","resolutionstatus"]),
-      target:findField(fields,["5target","target"]),
-      coverage:findField(fields,["coverage","covered"]),
-      missed:findField(fields,["stillmissed","finalstillmissed"])
-    };
-    const missing=["district","reason","status","target","coverage"].filter(key=>!field[key]);
-    if(missing.length)throw new Error(`Leftover source is missing required analysis columns: ${missing.join(", ")}.`);
-    const data=rows.filter(row=>String(row[field.district]||"").trim()).map(row=>{
-      const rawReason=String(row[field.reason]||"").trim();
-      const reason=/boycott/i.test(rawReason)?"Boycott":/secur/i.test(rawReason)?"Security":/\bHR\b/i.test(rawReason)?"HR":"Other";
-      const rawStatus=String(row[field.status]||"").trim().toLowerCase();
-      const status=/partial/i.test(rawStatus)?"Partial":/not|unresolv|pending/i.test(rawStatus)?"Pending":/resolv/i.test(rawStatus)?"Resolved":"Other";
-      const target=number(row[field.target]),coverage=number(row[field.coverage]);
-      return {campaign:String(row[field.campaign]||"").trim(),district:String(row[field.district]).trim(),reason,status,target,coverage,missed:field.missed?number(row[field.missed]):Math.max(0,target-coverage)};
-    });
+  function summarizeLeftover(data){
     const reasons=["Boycott","Security","HR","Other"];
     const statuses=["Pending","Partial","Resolved","Other"];
     const groups=reasons.map(reason=>({reason,target:0,coverage:0,missed:0,...Object.fromEntries(statuses.map(status=>[status,0]))}));
@@ -151,6 +132,30 @@
       out.target+=row.target;out.coverage+=row.coverage;out.missed+=row.missed;out[row.status]++;
       return out;
     },{target:0,coverage:0,missed:0,Pending:0,Partial:0,Resolved:0,Other:0})};
+  }
+
+  function readLeftover(rows,fields,defaultCampaign){
+    const field={
+      campaign:findField(fields,["campaign","round","activity"]),
+      district:findField(fields,["district","districtname"]),
+      reason:findField(fields,["reasonforleftover","leftoverreason","reasoncategory"]),
+      status:findField(fields,["status","resolutionstatus"]),
+      target:findField(fields,["5target","target"]),
+      coverage:findField(fields,["coverage","covered"]),
+      missed:findField(fields,["finalstillmissed","stillmissed"])
+    };
+    const missing=["district","reason","status","coverage"].filter(key=>!field[key]);
+    if(missing.length)throw new Error(`Leftover source is missing required analysis columns: ${missing.join(", ")}.`);
+    const data=rows.filter(row=>String(row[field.district]||"").trim()).map(row=>{
+      const rawReason=String(row[field.reason]||"").trim();
+      const reason=/boycott/i.test(rawReason)?"Boycott":/secur/i.test(rawReason)?"Security":/\bHR\b/i.test(rawReason)?"HR":"Other";
+      const rawStatus=String(row[field.status]||"").trim().toLowerCase();
+      const status=/partial/i.test(rawStatus)?"Partial":/not|unresolv|pending/i.test(rawStatus)?"Pending":/resolv/i.test(rawStatus)?"Resolved":"Other";
+      const target=field.target?number(row[field.target]):0,coverage=number(row[field.coverage]);
+      const missedValue=field.missed?String(row[field.missed]??"").trim():"";
+      return {campaign:String(row[field.campaign]||defaultCampaign||"").trim(),district:String(row[field.district]).trim(),reason,status,target,coverage,missed:missedValue?number(missedValue):Math.max(0,target-coverage)};
+    });
+    return summarizeLeftover(data);
   }
 
   async function readSouthKp(){
@@ -246,8 +251,16 @@
         return {dashboard:readDashboard(csv.data)};
       },
       leftover:async()=>{
-        const csv=await parseCsv(SOURCES.leftover,"Leftover");
-        return {leftover:readLeftover(csv.data,csv.meta.fields)};
+        const manifestUrl=new URL("data/leftover-campaign-sheets.json",location.href).href;
+        const manifest=JSON.parse(await fetchText(manifestUrl,"Leftover campaign list"));
+        if(!Array.isArray(manifest)||!manifest.length)throw new Error("Leftover campaign list is empty or invalid.");
+        await loadScript("https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js",["Papa"]);
+        const sheets=await Promise.all(manifest.map(async sheet=>{
+          const url=new URL(SOURCES.leftover);url.searchParams.set("gid",String(sheet.gid));
+          const csv=await parseCsv(url.href,`Leftover campaign "${sheet.name}"`);
+          return readLeftover(csv.data,csv.meta.fields,sheet.name).rows;
+        }));
+        return {leftover:summarizeLeftover(sheets.flat())};
       },
       southKp:async()=>({skp:await readSouthKp()}),
       influencer:async()=>{
