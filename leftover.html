@@ -325,8 +325,8 @@ function secHTML(s){const k=s.k;return `<section class="sec"><h3>${s.t}</h3>
 <div class="two"><div class="panel"><h2>District and UC wise map</h2><div class="map" id="${k}-map"></div></div>
 <div class="panel"><h2>District wise summary</h2><div class="tw tall"><table id="${k}-tab"></table></div></div></div>
 <div class="panel" style="margin-bottom:14px"><h2>Campaign-wise Status Trend</h2><div class="box"><canvas id="${k}-trend"></canvas></div></div>
+<div class="panel" style="margin-bottom:14px"><h2>District-wise Reported, Resolved / Partially Resolved and Pending</h2><div class="box" style="height:380px"><canvas id="${k}-dr"></canvas></div></div>
 <div class="three"><div class="panel"><h2>Status</h2><div class="box"><canvas id="${k}-st"></canvas></div></div>
-<div class="panel"><h2>Reason in detail</h2><div class="box"><canvas id="${k}-rs"></canvas></div></div>
 <div class="panel"><h2>District wise target, covered and still missed</h2><div class="box" id="${k}-dbox"><canvas id="${k}-ds"></canvas></div></div></div>
 <div class="panel"><h2>Detailed list</h2><p class="repeat-help">UC repeats are counted across distinct campaigns in the full dataset, independent of the current filters. Cross-category badges flag UCs also listed under the other section.</p><div class="tw tall"><table id="${k}-det"></table></div></div></section>`}
 
@@ -393,9 +393,13 @@ function renderSec(s,rows){
   // charts
   const st=Object.keys(COL);
   mk(k+'-st','doughnut',st,[{data:st.map(x=>rows.filter(r=>r.status===x).length),backgroundColor:st.map(x=>COL[x])}]);
-  const rm=new Map();rows.forEach(r=>rm.set(r.detail,(rm.get(r.detail)||0)+1));const rl=[...rm].sort((a,b)=>b[1]-a[1]).slice(0,10);
-  mk(k+'-rs','bar',rl.map(x=>x[0]),[{data:rl.map(x=>x[1]),backgroundColor:'#0A1450'}],
-    {ticks:{maxRotation:60,callback(v){const l=this.getLabelForValue(v);return l.length>16?l.slice(0,15)+'…':l}},tt:{title:i=>i[0].label}});
+  const dr=[...dm].sort((a,b)=>b[1].n-a[1].n||a[0].localeCompare(b[0]));
+  mk(k+'-dr','bar',dr.map(x=>x[0]),[
+    {label:'Resolved / Partially resolved',backgroundColor:'#2E9E4F',borderColor:'#2E9E4F',borderWidth:1,data:dr.map(x=>x[1].res+x[1].par)},
+    {label:'Pending',backgroundColor:'#7A1F2B',borderColor:'#7A1F2B',borderWidth:1,data:dr.map(x=>x[1].nr)},
+    {type:'line',label:'Reported (total)',data:dr.map(x=>x[1].n),showLine:false,pointRadius:0,pointHoverRadius:0,backgroundColor:'#0A1450',borderColor:'#0A1450',
+      datalabels:{anchor:'end',align:'top',color:'#0A1450',font:{weight:'700',size:10}}}
+  ],{st:true,dl:true,dlSize:dr.length>20?9:10,ticks:{precision:0,maxRotation:60,minRotation:dr.length>12?45:0,autoSkip:false}});
   const dd=[...dm].sort((a,b)=>b[1].t-a[1].t).slice(0,40);
   $('#'+k+'-dbox').style.height=Math.max(330,dd.length*28+90)+'px';
   mk(k+'-ds','bar',dd.map(x=>x[0]),[{label:'Target',backgroundColor:'#118DFF',data:dd.map(x=>x[1].t)},{label:'Covered',backgroundColor:'#2E9E4F',data:dd.map(x=>x[1].c)},{label:'Still missed',backgroundColor:'#7A1F2B',data:dd.map(x=>x[1].ms)}],{h:true,st:true});
