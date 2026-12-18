@@ -97,8 +97,8 @@
   /* leaflet extras */
   .info{background:rgba(255,255,255,.95);padding:8px 10px;border-radius:6px;box-shadow:0 0 10px rgba(0,0,0,.25);font-size:.8rem;line-height:1.5;max-width:260px}
   .legend i{display:inline-block;width:18px;height:14px;margin-right:6px;vertical-align:middle;border:1px solid #555}
-  .lbl{background:transparent!important;border:none!important;box-shadow:none!important;font-size:10px;font-weight:700;color:#000!important;
-    text-shadow:none;padding:0;white-space:nowrap}
+  .lbl{background:transparent!important;border:none!important;box-shadow:none!important;font-size:7px;font-weight:600;color:#000!important;
+    text-shadow:none;padding:0;white-space:nowrap;pointer-events:none}
   .lbl::before{display:none!important}
   .hide-lbl .lbl{display:none}
   footer{text-align:center;color:var(--muted);font-size:.8rem;padding:18px}
@@ -472,7 +472,7 @@ function renderCharts(dAgg){
   const byRef = [...rows].sort((a, b) => b.refRep - a.refRep);
   drawBar("chRef", byRef.map(r => r.name), [
     { label: "Refusal clusters reported", data: byRef.map(r => r.refRep), backgroundColor: "#e48a38" },
-    { label: "Refusal clusters covered",  data: byRef.map(r => r.refBrk), backgroundColor: "#7a62cc" }
+    { label: "Refusal clusters covered",  data: byRef.map(r => r.refBrk), backgroundColor: "#2ca02c" }
   ]);
 
   const t1 = byPmc.slice(0, 10);
