@@ -163,7 +163,7 @@ const num=v=>{v=parseFloat(String(v).replace(/,/g,''));return isNaN(v)?0:v};
 const fmt=v=>Math.round(v).toLocaleString('en-US');
 const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const FSEL={fc:new Set(),fd:new Set(),fs:new Set(),fr:new Set()};
-const trendExcluded=name=>{const n=norm(name);return(/borderinguc/.test(n)&&/jul/.test(n)&&/(2025|25)/.test(n))||(/kpspecial/.test(n)&&/jul/.test(n)&&/(2026|26)/.test(n))||(/kpspecial/.test(n)&&/aug/.test(n)&&/(2026|26)/.test(n))};
+const trendExcluded=name=>{const n=norm(name);return(/borderinguc/.test(n)&&/jul/.test(n)&&/(2025|25)/.test(n))||(/^kp/.test(n)&&/spe/.test(n)&&/jul/.test(n)&&/(2026|26)/.test(n))||(/^kp/.test(n)&&/spe/.test(n)&&/aug/.test(n)&&/(2026|26)/.test(n))};
 function campaignLabel(){const v=[...FSEL.fc];return v.length===0?'':v.length<=2?v.join(' + '):v.length+' Campaigns'}
 function msInit(id){
   const sel=$('#'+id),root=$('#ms-'+id),btn=root.querySelector('.ms-btn'),panel=root.querySelector('.ms-panel');
