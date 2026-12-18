@@ -169,3 +169,55 @@ footer{color:#728198}
   header .filters{width:100%}
   .filters{box-shadow:0 4px 12px rgba(24,43,73,.05)}
 }
+
+/* ===== Sidebar fit fix: nothing is clipped, no horizontal scroll ===== */
+.site-sidebar{
+  box-sizing:border-box;
+  overflow-x:hidden;
+  padding-right:12px;
+}
+.site-sidebar *,
+.site-sidebar *::before,
+.site-sidebar *::after{
+  box-sizing:border-box;
+  min-width:0;
+}
+.site-sidebar .side-panel,
+.site-sidebar details,
+.site-sidebar nav,
+.site-sidebar ul,
+.site-sidebar li,
+.site-sidebar select,
+.site-sidebar button{
+  width:100%;
+  max-width:100%;
+}
+.site-sidebar .side-panel{
+  margin-left:0;
+  margin-right:0;
+  overflow:hidden;
+}
+.site-sidebar a,
+.site-sidebar summary,
+.site-sidebar button{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  max-width:100%;
+  padding-left:12px;
+  padding-right:12px;
+  font-size:.92rem;
+  line-height:1.25;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-align:left;
+}
+.site-sidebar summary{justify-content:space-between}
+.site-sidebar a>*:first-child,
+.site-sidebar summary>*:first-child,
+.site-sidebar button>*:first-child{flex:0 0 auto}
+.site-sidebar select{
+  display:block;
+  padding-right:28px;
+  text-overflow:ellipsis;
+}
