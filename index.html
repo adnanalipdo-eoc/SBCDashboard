@@ -172,9 +172,14 @@
       <div class="card"><h3>Top 5 Districts with Refusal Clusters</h3><div class="chartbox"><canvas id="chTopRef"></canvas></div></div>
     </div>
     <div class="card" style="margin-bottom:16px">
-      <h3>Campaign-wise Coverage Trend (%)</h3>
-      <p style="margin:0 0 10px;color:#64748b;font-size:.82rem">Shows PMC and refusal-cluster coverage across campaigns for the selected districts.</p>
-      <div class="chartbox"><canvas id="chCampaignTrend"></canvas></div>
+      <h3>Campaign-wise PMC Trend: Reported vs Covered</h3>
+      <p style="margin:0 0 10px;color:#64748b;font-size:.82rem">Shows reported and covered PMC counts across selected campaigns for the selected districts.</p>
+      <div class="chartbox"><canvas id="chPmcCampaignTrend"></canvas></div>
+    </div>
+    <div class="card" style="margin-bottom:16px">
+      <h3>Campaign-wise Refusal Cluster Trend: Reported vs Broken</h3>
+      <p style="margin:0 0 10px;color:#64748b;font-size:.82rem">Shows reported and broken refusal-cluster counts across selected campaigns for the selected districts.</p>
+      <div class="chartbox"><canvas id="chRefCampaignTrend"></canvas></div>
     </div>
   </div>
 
@@ -401,31 +406,60 @@ function renderCampaignTrend(){
     const sum = key => rows.reduce((total, r) => total + r[key], 0);
     return {
       label: campaignLabel(campaign),
-      pmcPct: pct(sum("pmcCov"), sum("pmcRep")),
-      refPct: pct(sum("refBrk"), sum("refRep")),
+      pmcRep: sum("pmcRep"),
+      pmcCov: sum("pmcCov"),
+      refRep: sum("refRep"),
+      refBrk: sum("refBrk"),
       hasData: rows.length > 0
     };
   });
-  if (charts.chCampaignTrend) charts.chCampaignTrend.destroy();
-  charts.chCampaignTrend = new Chart($("chCampaignTrend"), {
+
+  const trendOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: true, position: "bottom" },
+      datalabels: {
+        display: true,
+        formatter: v => v == null ? "" : fmt(v),
+        align: "top",
+        color: "#17212B",
+        font: { size: 9, weight: "600" }
+      }
+    },
+    scales: {
+      x: { ticks: { autoSkip: true, maxRotation: 45 }, grid: { display: false } },
+      y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: "#e8eef5" } }
+    }
+  };
+
+  if (charts.chPmcCampaignTrend) charts.chPmcCampaignTrend.destroy();
+  charts.chPmcCampaignTrend = new Chart($("chPmcCampaignTrend"), {
     type: "bar",
     data: {
       labels: trend.map(x => x.label),
       datasets: [
-        { label: "PMC coverage %", data: trend.map(x => x.hasData ? x.pmcPct : null), borderColor: "#159579", backgroundColor: "#159579", borderRadius: 5 },
-        { label: "Refusal cluster coverage %", data: trend.map(x => x.hasData ? x.refPct : null), borderColor: "#7a62cc", backgroundColor: "#7a62cc", borderRadius: 5 }
+        { label: "PMCs reported", data: trend.map(x => x.hasData ? x.pmcRep : null), backgroundColor: "#4f6bed", borderRadius: 5 },
+        { label: "PMCs covered", data: trend.map(x => x.hasData ? x.pmcCov : null), backgroundColor: "#159579", borderRadius: 5 }
       ]
     },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { display: true, position: "bottom" }, datalabels: { display: true, formatter: v => v == null ? "" : v + "%", align: "top", color: "#17212B" } },
-      scales: {
-        x: { ticks: { autoSkip: true, maxRotation: 45 }, grid: { display: false } },
-        y: { beginAtZero: true, max: 100, ticks: { callback: v => v + "%" }, grid: { color: "#e8eef5" } }
-      }
-    }
+    options: JSON.parse(JSON.stringify(trendOptions))
+  });
+
+  if (charts.chRefCampaignTrend) charts.chRefCampaignTrend.destroy();
+  charts.chRefCampaignTrend = new Chart($("chRefCampaignTrend"), {
+    type: "bar",
+    data: {
+      labels: trend.map(x => x.label),
+      datasets: [
+        { label: "Refusal clusters reported", data: trend.map(x => x.hasData ? x.refRep : null), backgroundColor: "#e48a38", borderRadius: 5 },
+        { label: "Refusal clusters broken", data: trend.map(x => x.hasData ? x.refBrk : null), backgroundColor: "#7a62cc", borderRadius: 5 }
+      ]
+    },
+    options: JSON.parse(JSON.stringify(trendOptions))
   });
 }
+
 function renderCharts(dAgg){
   const rows = [...dAgg.entries()].map(([name, o]) => ({ name, ...o }));
 
