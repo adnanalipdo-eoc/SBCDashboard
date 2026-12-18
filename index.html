@@ -391,7 +391,9 @@ function drawBar(id, labels, datasets, horizontal){
         }
       },
       scales: {
-        x: {ticks:{autoSkip:true,maxRotation:45,maxTicksLimit:12},grid:{display:false}},
+        x: horizontal
+          ? {ticks:{autoSkip:true,maxRotation:0,maxTicksLimit:12},grid:{display:false}}
+          : {ticks:{autoSkip:false,maxRotation:90,minRotation:90,font:{size:9}},grid:{display:false}},
         y: {beginAtZero:true,grid:{color:"#e8eef5"},ticks:{precision:0}}
       },
       datasets:{bar:{borderRadius:7,borderSkipped:false,maxBarThickness:34}}
@@ -453,7 +455,7 @@ function renderCampaignTrend(){
       labels: trend.map(x => x.label),
       datasets: [
         { label: "Refusal clusters reported", data: trend.map(x => x.hasData ? x.refRep : null), backgroundColor: "#e48a38", borderRadius: 5 },
-        { label: "Refusal clusters broken", data: trend.map(x => x.hasData ? x.refBrk : null), backgroundColor: "#7a62cc", borderRadius: 5 }
+        { label: "Refusal clusters broken", data: trend.map(x => x.hasData ? x.refBrk : null), backgroundColor: "#2ca02c", borderRadius: 5 }
       ]
     },
     options: JSON.parse(JSON.stringify(trendOptions))
