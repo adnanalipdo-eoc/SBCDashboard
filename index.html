@@ -105,6 +105,9 @@
     text-shadow:none;padding:0;white-space:nowrap;pointer-events:none}
   .lbl::before{display:none!important}
   .hide-lbl .lbl{display:none}
+  .dlbl{background:transparent!important;border:none!important;box-shadow:none!important;font-size:11px;font-weight:800;color:#111!important;
+    text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff,0 0 4px #fff;padding:0;white-space:nowrap;pointer-events:none}
+  .dlbl::before{display:none!important}
   footer{text-align:center;color:var(--muted);font-size:.8rem;padding:18px}
 </style>
 <link rel="stylesheet" href="dashboard-theme.css">
@@ -1142,12 +1145,13 @@ function createMap(id, minLabelZoom){
   legend.addTo(map);
 
   const m = { map, layer, info, legend, bounds: null };
-  m.toggle = () => map.getContainer().classList.toggle("hide-lbl", map.getZoom() < minLabelZoom);
+  m.forceLbl = false;   // true when a district filter is active: show UC labels at any zoom
+  m.toggle = () => map.getContainer().classList.toggle("hide-lbl", !m.forceLbl && map.getZoom() < minLabelZoom);
   map.on("zoomend", m.toggle);
   return m;
 }
 
-function drawMap(m, feats, agg, keyFn, labelFn, metric, metricTitle, boundaryStyle = { color: "#000", weight: 1.2 }){
+function drawMap(m, feats, agg, keyFn, labelFn, metric, metricTitle, boundaryStyle = { color: "#000", weight: 1.2 }, labelClass = "lbl"){
   m.layer.clearLayers();
   const legendEl = m.legend.getContainer();
   if (!feats.length){ legendEl.innerHTML = "No boundaries to show"; m.bounds = null; return; }
@@ -1166,7 +1170,7 @@ function drawMap(m, feats, agg, keyFn, labelFn, metric, metricTitle, boundarySty
     },
     onEachFeature: (f, layer) => {
       const o = get(f);
-      layer.bindTooltip(labelFn(f.properties), { permanent: true, direction: "center", className: "lbl" });
+      layer.bindTooltip(labelFn(f.properties), { permanent: true, direction: "center", className: labelClass });
       layer.on({
         mouseover: e => {
           e.target.setStyle({ weight: 3 }); e.target.bringToFront();
@@ -1197,7 +1201,11 @@ function drawDistrictOutlines(m, feats){
   if (!feats.length) return;
   L.geoJSON({ type: "FeatureCollection", features: feats }, {
     style: { color: "#222", weight: 3, fill: false },
-    interactive: false
+    interactive: false,
+    onEachFeature: (f, layer) => {
+      const name = f.properties[CONFIG.shpCols.district];
+      if (name) layer.bindTooltip(String(name), { permanent: true, direction: "center", className: "dlbl" });
+    }
   }).addTo(m.layer);
 }
 
@@ -1239,8 +1247,8 @@ function render(){
   if (dMissing.length) console.warn("Districts without shapefile match:", dMissing);
 
   const dKeyFn = p => norm(p[sc.district]), dLbl = p => p[sc.district];
-  drawMap(maps.dPmc, dFeats, dAggN, dKeyFn, dLbl, $("selDPmc").value, $("selDPmc").selectedOptions[0].text);
-  drawMap(maps.dRef, dFeats, dAggN, dKeyFn, dLbl, $("selDRef").value, $("selDRef").selectedOptions[0].text);
+  drawMap(maps.dPmc, dFeats, dAggN, dKeyFn, dLbl, $("selDPmc").value, $("selDPmc").selectedOptions[0].text, undefined, "dlbl");
+  drawMap(maps.dRef, dFeats, dAggN, dKeyFn, dLbl, $("selDRef").value, $("selDRef").selectedOptions[0].text, undefined, "dlbl");
 
   // UC district dropdown
   const sel = $("selUcDistrict"), prev = sel.value;
@@ -1263,6 +1271,9 @@ function renderUC(){
 
   const kf = p => norm(p[sc.ucDistrict]) + "|" + norm(p[sc.uc]), lb = p => p[sc.uc];
   const ucBoundaryStyle = { color: "#888", weight: 0.7 };
+  // A district filter is active (header filter or the UC-map dropdown) -> show UC labels at any zoom
+  const districtFiltered = !!pick || S.districts.size < S.allDistricts.length;
+  maps.uPmc.forceLbl = districtFiltered; maps.uRef.forceLbl = districtFiltered;
   drawMap(maps.uPmc, feats, uAgg, kf, lb, $("selUPmc").value, $("selUPmc").selectedOptions[0].text, ucBoundaryStyle);
   drawDistrictOutlines(maps.uPmc, districtFeats);
   drawMap(maps.uRef, feats, uAgg, kf, lb, $("selURef").value, $("selURef").selectedOptions[0].text, ucBoundaryStyle);
