@@ -336,7 +336,7 @@ function mk(id,type,labels,ds,o={}){
   charts[id]=new Chart($('#'+id),{type,data:{labels,datasets:ds},options:{maintainAspectRatio:false,indexAxis:o.h?'y':'x',
     layout:{padding:{top:dn?0:16,right:o.h&&!o.st?30:8}},
     plugins:{legend:{display:dn||ds.length>1,position:'bottom',labels:{usePointStyle:true,padding:14}},tooltip:{callbacks:o.tt||{}},
-      datalabels:{display:c=>labels.length<=12&&c.dataset.data[c.dataIndex]>0,color:ctr?'#fff':'#333',font:{weight:'600',size:10},anchor:ctr?'center':'end',align:ctr?'center':'end',formatter:v=>fmt(v)}},
+      datalabels:{display:c=>(o.dl||labels.length<=12)&&c.dataset.data[c.dataIndex]>0,clip:false,color:ctr?'#fff':'#333',font:{weight:'600',size:o.dlSize||10},anchor:ctr?'center':'end',align:ctr?'center':'end',formatter:v=>fmt(v)}},
     ...(dn?{cutout:'55%'}:{scales:{[cat]:{stacked:!!o.st,grid:{display:false},ticks:o.ticks||{}},[val]:{stacked:!!o.st,beginAtZero:true,grid:{color:'#E8E8E8'}}}})}});
 }
 
@@ -366,7 +366,7 @@ function renderCampaignStatusTrend(sectionKey){
     borderWidth:1
   }));
   const id=sectionKey+'-trend';
-  mk(id,'bar',campaigns,data,{st:true,ticks:{precision:0}});
+  mk(id,'bar',campaigns,data,{st:true,ticks:{precision:0},dl:true,dlSize:campaigns.length>12?9:10});
 }
 function renderSec(s,rows){
   const k=s.k,S=(f,a=rows)=>a.reduce((x,r)=>x+r[f],0);
