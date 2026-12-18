@@ -710,7 +710,7 @@
     const slide=pptx.addSlide();
     addPageChrome(slide,pptx,"SKP UC Categorization","UC categories across campaigns",page,total);
     addChartCard(slide,pptx,pptx.ChartType.bar,"Stacked UC counts: all campaigns",skp.series.map(i=>i.campaign),
-      skp.categories.map((cat,idx)=>({name:cat,values:skp.series.map(i=>i[cat]),color:[COLORS.green,COLORS.navy,COLORS.orange,COLORS.teal,COLORS.border][idx]})),
+      skp.categories.map((cat,idx)=>({name:cat,values:skp.series.map(i=>i[cat]),color:[COLORS.green,COLORS.navy,"00B0F0","96DCF8",COLORS.border][idx]})),
       {x:.5,y:1.5,w:7.4,h:5.3},{stacked:true});
     const byDistrict=skpByDistrict(skp).slice(0,10);
     addChartCard(slide,pptx,pptx.ChartType.bar,"Categorized UCs by district (latest campaign)",byDistrict.map(d=>d.district),[
