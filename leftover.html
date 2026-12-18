@@ -137,10 +137,10 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
   <h1>Leftover</h1>
   <p class="subt">Boycotts, Security and Other Reasons | Intra Campaign Phase</p>
   <div class="filters">
-    <div class="fl"><span>Campaign</span><div class="ms" id="ms-fc"><button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button><div class="ms-panel"></div></div><select id="fc" hidden><option value="">All</option></select></div>
-    <div class="fl"><span>District</span><div class="ms" id="ms-fd"><button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button><div class="ms-panel"></div></div><select id="fd" hidden><option value="">All</option></select></div>
-    <div class="fl"><span>Status</span><div class="ms" id="ms-fs"><button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button><div class="ms-panel"></div></div><select id="fs" hidden><option value="">All</option></select></div>
-    <div class="fl"><span>Leftover Reason</span><div class="ms" id="ms-fr"><button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button><div class="ms-panel"></div></div><select id="fr" hidden><option value="">All</option></select></div>
+    <div class="fl"><span>Campaign</span><div class="ms" id="ms-fc"><button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button><div class="ms-panel"></div></div><select id="fc" hidden style="display:none!important"><option value="">All</option></select></div>
+    <div class="fl"><span>District</span><div class="ms" id="ms-fd"><button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button><div class="ms-panel"></div></div><select id="fd" hidden style="display:none!important"><option value="">All</option></select></div>
+    <div class="fl"><span>Status</span><div class="ms" id="ms-fs"><button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button><div class="ms-panel"></div></div><select id="fs" hidden style="display:none!important"><option value="">All</option></select></div>
+    <div class="fl"><span>Leftover Reason</span><div class="ms" id="ms-fr"><button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button><div class="ms-panel"></div></div><select id="fr" hidden style="display:none!important"><option value="">All</option></select></div>
     <div class="actions">
       <button type="button" id="refreshBtn" title="Reload latest dashboard data">Refresh</button>
     </div>
@@ -163,7 +163,7 @@ const num=v=>{v=parseFloat(String(v).replace(/,/g,''));return isNaN(v)?0:v};
 const fmt=v=>Math.round(v).toLocaleString('en-US');
 const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const FSEL={fc:new Set(),fd:new Set(),fs:new Set(),fr:new Set()};
-const TREND_EXCLUDED=new Set(['borderinguculy2025','borderinguculy25','borderingucjuly2025','borderingucjuly25','kpspecial1july2026','kpspecial1july26','kpspecialaugust2026','kpspecialaugust26'].map(norm));
+const trendExcluded=name=>{const n=norm(name);return(/borderinguc/.test(n)&&/jul/.test(n)&&/(2025|25)/.test(n))||(/kpspecial/.test(n)&&/jul/.test(n)&&/(2026|26)/.test(n))||(/kpspecial/.test(n)&&/aug/.test(n)&&/(2026|26)/.test(n))};
 function campaignLabel(){const v=[...FSEL.fc];return v.length===0?'':v.length<=2?v.join(' + '):v.length+' Campaigns'}
 function msInit(id){
   const sel=$('#'+id),root=$('#ms-'+id),btn=root.querySelector('.ms-btn'),panel=root.querySelector('.ms-panel');
@@ -345,7 +345,7 @@ function render(){
   SEC.forEach(s=>renderSec(s,cur.filter(r=>r.sec===s.k)));
 }
 function renderCampaignStatusTrend(sectionKey){
-  const campaigns=[...new Set(all.map(r=>r.camp).filter(c=>c&&!TREND_EXCLUDED.has(norm(c))))].sort(compareCampaigns);
+  const campaigns=[...new Set(all.map(r=>r.camp).filter(c=>c&&!trendExcluded(c)))].sort(compareCampaigns);
   const D=FSEL.fd,ST=FSEL.fs,R=FSEL.fr;
   const base=all.filter(r=>r.sec===sectionKey&&(!D.size||D.has(r.dist))&&(!ST.size||ST.has(r.status))&&(!R.size||R.has(r.reason)));
   const statuses=['Resolved','Partially Resolved','Not Resolved'];
