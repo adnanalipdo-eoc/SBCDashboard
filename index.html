@@ -227,7 +227,11 @@
    CONFIG  –  edit file paths / column names here
    =========================================================== */
 const CONFIG = {
-  csv: "data/campaign_data.csv?v=4",
+  // Live data source: Google Sheet published to the web (File > Share > Publish to web).
+  // Edit the sheet and reload the dashboard to see the changes.
+  sheetCsv: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSGQB7lXEched0pAXquiR5zlI8axWGPkLGj17qSeOQD-nj_XpqOlwuZ3ijseJbBAD4pW2W6Vtsbn80V/pub?output=csv",
+  // Used only if the Google Sheet cannot be reached.
+  csvFallback: "data/campaign_data.csv?v=4",
   districtGeo: "data/shp/districts.zip",
   ucGeo: "data/shp/ucs.zip",
   csvCols: {
@@ -246,6 +250,7 @@ const CONFIG = {
 const $ = id => document.getElementById(id);
 const norm = s => String(s ?? "").trim().toUpperCase().replace(/\s+/g, " ");
 const fmt = n => Number(n).toLocaleString();
+const toNum = v => Number(String(v ?? "").replace(/,/g, "").trim()) || 0;   // handles "1,234" from the sheet
 const pct = (a, b) => b > 0 ? Math.round(a / b * 1000) / 10 : 0;
 const zero = () => ({ pmcRep: 0, pmcCov: 0, refRep: 0, refBrk: 0, refChildren: 0, refChildrenCov: 0, pmcPct: 0, refPct: 0 });
 
@@ -302,10 +307,26 @@ function loadCSV(url){
   return new Promise((resolve, reject) => {
     Papa.parse(url, {
       download: true, header: true, skipEmptyLines: true,
+      // tolerate "Campaign", " District " or "PMC Reported" style headers in the sheet
+      transformHeader: h => String(h).trim().toLowerCase().replace(/\s+/g, "_"),
       complete: r => resolve(r.data),
       error: e => reject(new Error("Could not load " + url + " (" + (e.message || e) + ")"))
     });
   });
+}
+// Google Sheet first (always fresh), local CSV only as a fallback.
+async function loadCampaignData(){
+  try {
+    const rows = await loadCSV(CONFIG.sheetCsv + "&t=" + Date.now());
+    const c = CONFIG.csvCols;
+    if (!rows.length || !(c.campaign in rows[0]) || !(c.district in rows[0]))
+      throw new Error("Google Sheet is missing the expected columns (" + c.campaign + ", " + c.district + ", ...)");
+    return rows;
+  } catch (e){
+    console.warn("Google Sheet could not be used, falling back to local CSV", e);
+    showError("Could not read the Google Sheet (" + (e.message || e) + "). Showing the saved local copy instead.");
+    return loadCSV(CONFIG.csvFallback);
+  }
 }
 async function loadGeo(path){
   let gj;
@@ -1274,7 +1295,7 @@ document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () =>
     maps.uPmc = createMap("mapUPmc", CONFIG.ucLabelMinZoom); maps.uRef = createMap("mapURef", CONFIG.ucLabelMinZoom);
 
     const [raw, dgeo, ugeo] = await Promise.all([
-      loadCSV(CONFIG.csv),
+      loadCampaignData(),
       loadGeo(CONFIG.districtGeo),
       loadGeo(CONFIG.ucGeo).catch(e => { console.warn("UC boundaries not loaded", e); showError("UC boundaries could not be loaded; UC maps will be empty."); return []; })
     ]);
@@ -1282,9 +1303,9 @@ document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () =>
 
     S.rows = raw.map(r => ({
       ...r,
-      pmcRep: +r[c.pmcRep] || 0, pmcCov: +r[c.pmcCov] || 0,
-      refRep: +r[c.refRep] || 0, refBrk: +r[c.refBrk] || 0,
-      refChildren: +r[c.refChildren] || 0, refChildrenCov: +r[c.refChildrenCov] || 0
+      pmcRep: toNum(r[c.pmcRep]), pmcCov: toNum(r[c.pmcCov]),
+      refRep: toNum(r[c.refRep]), refBrk: toNum(r[c.refBrk]),
+      refChildren: toNum(r[c.refChildren]), refChildrenCov: toNum(r[c.refChildrenCov])
     }));
 
     S.allCampaigns = orderedCampaigns();
