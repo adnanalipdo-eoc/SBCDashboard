@@ -149,15 +149,7 @@
       <div class="panel-head"><h2>Influencers by gender</h2><span class="panel-note">Current district and occupation filters</span></div>
       <div class="chartbox"><canvas id="genderChart" role="img" aria-label="Influencer counts by gender"></canvas></div>
     </section>
-    <section class="panel wide">
-      <div class="panel-head"><h2>Top influencer types / occupations</h2><span class="panel-note">Top 12 in the selected area</span></div>
-      <div class="chartbox"><canvas id="occupationChart" role="img" aria-label="Top influencer occupations"></canvas></div>
-    </section>
   </div>
-  <section class="panel" style="margin-bottom:16px">
-    <div class="panel-head"><h2>Community support indicators</h2><span class="panel-note">Yes / No / other or not reported</span></div>
-    <div class="chartbox"><canvas id="supportChart" role="img" aria-label="Community support indicators"></canvas></div>
-  </section>
   <div class="analysis-grid">
     <section class="panel">
       <div class="panel-head"><h2>Influencer distribution by district</h2><span class="panel-note">Click a district to filter</span></div>
@@ -265,23 +257,6 @@ function renderCharts(rows){
   const genderCounts=new Map();
   rows.forEach(row=>{const label=row.gender||"Not stated";genderCounts.set(label,(genderCounts.get(label)||0)+1)});
   makeChart("genderChart","doughnut",{labels:[...genderCounts.keys()],datasets:[{data:[...genderCounts.values()],backgroundColor:["#4c6ef5","#f06595","#adb5bd","#20c997"]}]},{cutout:"58%"});
-  const occupationCounts=new Map();
-  rows.forEach(row=>{if(row.occupation)occupationCounts.set(row.occupation,(occupationCounts.get(row.occupation)||0)+1)});
-  const occupations=[...occupationCounts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12).reverse();
-  makeChart("occupationChart","bar",{labels:occupations.map(item=>item[0]),datasets:[{label:"Influencers",data:occupations.map(item=>item[1]),backgroundColor:"#4c6ef5",borderRadius:4}]},{indexAxis:"y",plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,ticks:{precision:0}},y:{grid:{display:false}}}});
-  const supportIndicators=[
-    {label:"Refusal coverage",field:"refusalSupport"},
-    {label:"Boycott resolution",field:"boycottSupport"},
-    {label:"Cross-border influence",field:"crossBorder"}
-  ];
-  const supportTypes=["Yes","No","Other / not stated"];
-  makeChart("supportChart","bar",{
-    labels:supportIndicators.map(item=>item.label),
-    datasets:supportTypes.map((type,index)=>({label:type,data:supportIndicators.map(item=>rows.filter(row=>{
-      const value=norm(row[item.field]);
-      return index===0?/^YES?$/.test(value):index===1?/^NO$/.test(value):!/^YES?$|^NO$/.test(value);
-    }).length),backgroundColor:["#2f9e44","#e03131","#adb5bd"][index]}))
-  },{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,ticks:{precision:0}}}});
 }
 function renderMap(rows){
   if(!state.map||!state.features.length)return;
