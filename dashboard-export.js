@@ -24,6 +24,8 @@
   const MONTHS=["january","february","march","april","may","june","july","august","september","october","november","december"];
   // PPTX XML mein control chars (e.g. \u000B, \u0000) aur lone surrogates illegal hain -> "PowerPoint found a problem with content"
   const clean=value=>String(value??"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,"").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,"");
+  // Negative/NaN width-height (ya position) PPTX ko invalid bana deti hai -> hamesha safe values
+  const fixBox=o=>{if(!o)return o;const r={...o};["x","y"].forEach(k=>{if(typeof r[k]==="number"&&!Number.isFinite(r[k]))r[k]=0});["w","h"].forEach(k=>{if(typeof r[k]==="number"&&!(r[k]>=.05))r[k]=.05});return r};
   const $=selector=>document.querySelector(selector);
   const norm=value=>String(value??"").trim().toLowerCase().replace(/[^a-z0-9]/g,"");
   const number=value=>{const parsed=Number(String(value??"").replace(/,/g,"").trim());return Number.isFinite(parsed)?parsed:0};
@@ -226,7 +228,7 @@
       showTitle:false,showValue:!isDonut,dataLabelFontFace:FONT,dataLabelFontSize:9,
       dataLabelColor:stacked?"FFFFFF":COLORS.muted,dataLabelFormatCode:"#,##0;-#,##0;;",
       ...(isBar?{barDir:horizontal?"bar":"col",barGrouping:stacked?"stacked":"clustered",barGapWidthPct:55,dataLabelPosition:stacked?"ctr":"outEnd"}:{}),
-      ...(isDonut?{holeSize:55,showPercent:true,dataLabelColor:"FFFFFF",dataLabelFontSize:11}:{}),
+      ...(isDonut?{holeSize:55,showPercent:true,dataLabelFormatCode:"0%",dataLabelColor:"FFFFFF",dataLabelFontSize:11}:{}),
       ...(type===pptx.ChartType.line?{dataLabelPosition:"t",lineDataSymbolSize:7}:{}),
       ...chartOptions
     });
@@ -255,10 +257,14 @@
 
   function addInsightCard(slide,pptx,x,y,w,h,label,value,note,color){
     card(slide,pptx,x,y,w,h,.09);
-    slide.addShape(pptx.ShapeType.ellipse,{x:x+.25,y:y+.24,w:.2,h:.2,fill:{color:color||COLORS.orange},line:{color:color||COLORS.orange}});
-    slide.addText(label,{x:x+.55,y:y+.16,w:w-.75,h:.4,fontFace:FONT,fontSize:12,bold:true,color:COLORS.dark,margin:0,fit:"shrink"});
-    slide.addText(String(value),{x:x+.25,y:y+.56,w:w-.5,h:.5,fontFace:FONT,fontSize:22,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
-    slide.addText(note||"",{x:x+.25,y:y+1.06,w:w-.5,h:h-1.16,fontFace:FONT,fontSize:11,color:COLORS.muted,margin:0,fit:"shrink"});
+    const compact=h<1.4; // chhote cards (h=1.1) mein layout tight rakho, height kabhi negative na ho
+    const dotY=compact?.17:.24,labelY=compact?.1:.16,labelH=compact?.28:.4;
+    const valY=compact?.38:.56,valH=compact?.38:.5,valSize=compact?20:22;
+    const noteY=compact?.78:1.06,noteH=Math.max(.2,h-noteY-.08);
+    slide.addShape(pptx.ShapeType.ellipse,{x:x+.25,y:y+dotY,w:.2,h:.2,fill:{color:color||COLORS.orange},line:{color:color||COLORS.orange}});
+    slide.addText(label,{x:x+.55,y:y+labelY,w:w-.75,h:labelH,fontFace:FONT,fontSize:compact?11:12,bold:true,color:COLORS.dark,margin:0,fit:"shrink"});
+    slide.addText(String(value),{x:x+.25,y:y+valY,w:w-.5,h:valH,fontFace:FONT,fontSize:valSize,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
+    slide.addText(note||"",{x:x+.25,y:y+noteY,w:w-.5,h:noteH,fontFace:FONT,fontSize:compact?10:11,color:COLORS.muted,margin:0,fit:"shrink"});
   }
 
   /* ============================================================
@@ -802,7 +808,7 @@
     // Har slide ke addText ko wrap karo taake data se aaye illegal characters XML mein na jayen
     const _addSlide=pptx.addSlide.bind(pptx);
     pptx.addSlide=(...a)=>{const sl=_addSlide(...a);const _t=sl.addText.bind(sl);
-      sl.addText=(t,o)=>_t(Array.isArray(t)?t.map(r=>r&&typeof r.text==="string"?{...r,text:clean(r.text)}:r):clean(t),o);return sl};
+      sl.addText=(t,o)=>_t(Array.isArray(t)?t.map(r=>r&&typeof r.text==="string"?{...r,text:clean(r.text)}:r):clean(t),fixBox(o));return sl};
     pptx.layout="LAYOUT_WIDE";
     pptx.author="SBC Dashboard";
     pptx.subject=`Editable analysis for ${SCOPE_NAMES[scope]}`;
