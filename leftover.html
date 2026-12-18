@@ -28,14 +28,14 @@ select{font:inherit;padding:5px 8px;border:1px solid #bbb;background:#fff;min-wi
 .ms-btn:hover:not(:disabled){background:#fff!important;border-color:#aab4c5!important}
 .ms-btn span{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ms-btn::after{content:"▾";font-size:12px;color:#1f2a44}
-.ms-panel{display:none;position:absolute;z-index:3000;left:0;top:calc(100% + 6px);min-width:250px;max-width:360px;padding:10px 14px 8px;background:#fff!important;color:#1f2a44;border:1px solid #dde2e8;border-radius:16px;box-shadow:0 12px 32px rgba(31,41,51,.2)}
-.ms.open .ms-panel{display:block}
-.ms-tools{display:flex;gap:14px;padding:2px 0 8px;border-bottom:1px solid #e3e7ee}
+.ms-panel{display:none;position:fixed;z-index:2147483000;left:0;top:0;box-sizing:border-box;min-width:250px;max-width:360px;padding:10px 14px 8px;background:#fff!important;color:#1f2a44;border:1px solid #dde2e8;border-radius:16px;box-shadow:0 12px 32px rgba(31,41,51,.2)}
+.ms-panel.open{display:block}
+.ms-panel .ms-tools{display:flex;gap:14px;padding:2px 0 8px;border-bottom:1px solid #e3e7ee}
 .ms-tools button{padding:0!important;min-height:0!important;border:0!important;background:none!important;color:#3b4a6b!important;font:400 14px "Segoe UI",system-ui,sans-serif!important;text-decoration:underline;cursor:pointer}
 .ms-tools button:hover{color:#0A1450!important;background:none!important}
-.ms-list{max-height:280px;overflow:auto;padding-top:6px}
-.filters .ms-panel .ms-opt{display:flex!important;flex-direction:row!important;align-items:center;gap:12px;padding:7px 2px;font-size:16px;color:#1f2a44!important;text-align:left;cursor:pointer}
-.filters .ms-panel .ms-opt span{color:#1f2a44!important}
+.ms-list{max-height:min(55vh,300px);overflow:auto;padding-top:6px}
+.ms-panel .ms-opt{display:flex!important;width:auto!important;margin:0!important;font-weight:400!important;font-family:"Segoe UI",system-ui,sans-serif!important;line-height:1.3;flex-direction:row!important;align-items:center;gap:12px;padding:7px 2px;font-size:16px;color:#1f2a44!important;text-align:left;cursor:pointer}
+.ms-panel .ms-opt span{color:#1f2a44!important}
 .ms-opt input{margin:0;flex:none;width:18px;height:18px;accent-color:#2563eb}
 .actions{display:flex;gap:8px;align-items:center;padding-bottom:8px}
 button{font:600 13px "Segoe UI",system-ui,sans-serif;padding:7px 12px;border:1px solid var(--navy);background:#fff;color:var(--navy);cursor:pointer}
@@ -182,11 +182,17 @@ function msInit(id){
   };
   boxes.forEach(b=>b.onchange=sync);
   panel.querySelector('.ms-tools').onclick=e=>{const a=e.target.dataset&&e.target.dataset.a;if(!a)return;boxes.forEach(b=>b.checked=a==='all');sync()};
-  btn.onclick=e=>{e.stopPropagation();const open=!root.classList.contains('open');document.querySelectorAll('.ms.open').forEach(m=>{m.classList.remove('open');m.querySelector('.ms-btn').setAttribute('aria-expanded','false')});root.classList.toggle('open',open);btn.setAttribute('aria-expanded',String(open))};
+  document.body.appendChild(panel);
+  const place=()=>{const r=btn.getBoundingClientRect(),w=panel.offsetWidth||260;panel.style.top=(r.bottom+6)+'px';panel.style.left=Math.max(8,Math.min(r.left,window.innerWidth-w-8))+'px'};
+  root._place=place;panel._root=root;
+  btn.onclick=e=>{e.stopPropagation();const open=!root.classList.contains('open');msCloseAll();if(open){root.classList.add('open');panel.classList.add('open');btn.setAttribute('aria-expanded','true');place()}};
   panel.onclick=e=>e.stopPropagation();
 }
-document.addEventListener('click',()=>document.querySelectorAll('.ms.open').forEach(m=>{m.classList.remove('open');m.querySelector('.ms-btn').setAttribute('aria-expanded','false')}));
-document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.ms.open').forEach(m=>{m.classList.remove('open');m.querySelector('.ms-btn').setAttribute('aria-expanded','false')})});
+function msCloseAll(){document.querySelectorAll('.ms.open').forEach(m=>{m.classList.remove('open');m.querySelector('.ms-btn').setAttribute('aria-expanded','false')});document.querySelectorAll('.ms-panel.open').forEach(x=>x.classList.remove('open'))}
+document.addEventListener('click',msCloseAll);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')msCloseAll()});
+const msReplace=()=>document.querySelectorAll('.ms.open').forEach(m=>m._place&&m._place());
+window.addEventListener('scroll',msReplace,true);window.addEventListener('resize',msReplace);
 const COL={'Resolved':'#2E9E4F','Partially Resolved':'#F28C28','Not Resolved':'#7A1F2B'};
 const SEV={'Resolved':1,'Partially Resolved':2,'Not Resolved':3};
 const SEC=[{k:'boycott',t:'Leftover due to Boycott',w:'Boycotts'},{k:'security',t:'Leftover due to Security',w:'Security Cases'},{k:'other',t:'Leftover due to Others and HR',w:'Cases'}];
