@@ -91,6 +91,10 @@
   .card h3{margin:0 0 10px;font-size:1rem}
   .card .head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
   .card .head h3{margin:0}
+  .chart-export{display:flex;gap:6px;flex-wrap:wrap}
+  .chart-export-btn{font:inherit;font-size:.74rem;font-weight:600;padding:5px 10px;border:1px solid var(--border);border-radius:6px;
+    background:#fff;color:var(--primary);cursor:pointer;white-space:nowrap}
+  .chart-export-btn:hover{background:#eef3fa;border-color:var(--primary)}
   .chartbox{position:relative;height:330px}
   .map{height:600px;border-radius:8px;border:1px solid var(--border)}
 
@@ -164,20 +168,20 @@
   <!-- Charts -->
   <div class="pane active" id="pane-charts">
     <div class="grid2">
-      <div class="card"><h3>District-wise PMCs: Reported vs Covered</h3><div class="chartbox"><canvas id="chPmc"></canvas></div></div>
-      <div class="card"><h3>District-wise Refusal Clusters: Reported vs Covered</h3><div class="chartbox"><canvas id="chRef"></canvas></div></div>
+      <div class="card"><div class="head"><h3>District-wise PMCs: Reported vs Covered</h3><div class="chart-export" data-chart="chPmc"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div><div class="chartbox"><canvas id="chPmc"></canvas></div></div>
+      <div class="card"><div class="head"><h3>District-wise Refusal Clusters: Reported vs Covered</h3><div class="chart-export" data-chart="chRef"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div><div class="chartbox"><canvas id="chRef"></canvas></div></div>
     </div>
     <div class="grid2">
-      <div class="card"><h3>Top 10 Districts with PMCs</h3><div class="chartbox"><canvas id="chTopPmc"></canvas></div></div>
-      <div class="card"><h3>Top 10 Districts with Refusal Clusters</h3><div class="chartbox"><canvas id="chTopRef"></canvas></div></div>
+      <div class="card"><div class="head"><h3>Top 10 Districts with PMCs</h3><div class="chart-export" data-chart="chTopPmc"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div><div class="chartbox"><canvas id="chTopPmc"></canvas></div></div>
+      <div class="card"><div class="head"><h3>Top 10 Districts with Refusal Clusters</h3><div class="chart-export" data-chart="chTopRef"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div><div class="chartbox"><canvas id="chTopRef"></canvas></div></div>
     </div>
     <div class="card" style="margin-bottom:16px">
-      <h3>Campaign-wise PMC Trend: Reported vs Covered</h3>
+      <div class="head"><h3>Campaign-wise PMC Trend: Reported vs Covered</h3><div class="chart-export" data-chart="chPmcCampaignTrend"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
       <p style="margin:0 0 10px;color:#64748b;font-size:.82rem">Shows reported and covered PMC counts across selected campaigns for the selected districts.</p>
       <div class="chartbox"><canvas id="chPmcCampaignTrend"></canvas></div>
     </div>
     <div class="card" style="margin-bottom:16px">
-      <h3>Campaign-wise Refusal Cluster Trend: Reported vs Broken</h3>
+      <div class="head"><h3>Campaign-wise Refusal Cluster Trend: Reported vs Broken</h3><div class="chart-export" data-chart="chRefCampaignTrend"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
       <p style="margin:0 0 10px;color:#64748b;font-size:.82rem">Shows reported and broken refusal-cluster counts across selected campaigns for the selected districts.</p>
       <div class="chartbox"><canvas id="chRefCampaignTrend"></canvas></div>
     </div>
@@ -272,6 +276,14 @@ function showError(msg){
    =========================================================== */
 const S = { rows: [], dgeo: [], ugeo: [], campaigns: new Set(), districts: new Set(), allCampaigns: [], allDistricts: [] };
 const charts = {};
+/* Holds the exact rows currently plotted in each chart (post-filter), keyed by canvas id,
+   so the per-chart export buttons always export what's on screen. */
+const chartExports = {};
+const CHART_NAMES = {
+  chPmc: "District-wise_PMCs", chRef: "District-wise_Refusal_Clusters",
+  chTopPmc: "Top10_Districts_PMCs", chTopRef: "Top10_Districts_Refusal_Clusters",
+  chPmcCampaignTrend: "Campaign-wise_PMC_Trend", chRefCampaignTrend: "Campaign-wise_Refusal_Cluster_Trend"
+};
 const maps = {};
 if (window.ChartDataLabels) Chart.register(ChartDataLabels);
 Chart.defaults.font.family='system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
@@ -460,6 +472,15 @@ function renderCampaignTrend(){
     },
     options: JSON.parse(JSON.stringify(trendOptions))
   });
+
+  chartExports.chPmcCampaignTrend = {
+    headers: ["Campaign", "PMCs reported", "PMCs covered"],
+    rows: trend.map(x => [x.label, x.hasData ? x.pmcRep : "", x.hasData ? x.pmcCov : ""])
+  };
+  chartExports.chRefCampaignTrend = {
+    headers: ["Campaign", "Refusal clusters reported", "Refusal clusters covered"],
+    rows: trend.map(x => [x.label, x.hasData ? x.refRep : "", x.hasData ? x.refBrk : ""])
+  };
 }
 
 function renderCharts(dAgg){
@@ -470,20 +491,36 @@ function renderCharts(dAgg){
     { label: "PMCs reported", data: byPmc.map(r => r.pmcRep), backgroundColor: "#4f6bed" },
     { label: "PMCs covered",  data: byPmc.map(r => r.pmcCov), backgroundColor: "#159579" }
   ]);
+  chartExports.chPmc = {
+    headers: ["District", "PMCs reported", "PMCs covered", "PMC coverage %"],
+    rows: byPmc.map(r => [r.name, r.pmcRep, r.pmcCov, r.pmcPct])
+  };
 
   const byRef = [...rows].sort((a, b) => b.refRep - a.refRep);
   drawBar("chRef", byRef.map(r => r.name), [
     { label: "Refusal clusters reported", data: byRef.map(r => r.refRep), backgroundColor: "#e48a38" },
     { label: "Refusal clusters covered",  data: byRef.map(r => r.refBrk), backgroundColor: "#2ca02c" }
   ]);
+  chartExports.chRef = {
+    headers: ["District", "Refusal clusters reported", "Refusal clusters covered", "Refusal clusters covered %"],
+    rows: byRef.map(r => [r.name, r.refRep, r.refBrk, r.refPct])
+  };
 
   const t1 = byPmc.slice(0, 10);
   drawBar("chTopPmc", t1.map(r => `${r.name} (${r.pmcPct}% covered)`),
     [{ label: "PMCs reported", data: t1.map(r => r.pmcRep), backgroundColor: "#4f6bed" }], true);
+  chartExports.chTopPmc = {
+    headers: ["District", "PMCs reported", "PMC coverage %"],
+    rows: t1.map(r => [r.name, r.pmcRep, r.pmcPct])
+  };
 
   const t2 = byRef.slice(0, 10);
   drawBar("chTopRef", t2.map(r => `${r.name} (${r.refPct}% covered)`),
     [{ label: "Refusal clusters reported", data: t2.map(r => r.refRep), backgroundColor: "#e48a38" }], true);
+  chartExports.chTopRef = {
+    headers: ["District", "Refusal clusters reported", "Refusal clusters covered %"],
+    rows: t2.map(r => [r.name, r.refRep, r.refPct])
+  };
   renderCampaignTrend();
 }
 
@@ -529,6 +566,50 @@ function loadXlsx(){
   }
   return xlsxLoadPromise;
 }
+
+function csvEscape(v){
+  const s = v == null ? "" : String(v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function downloadCSV(fileName, headers, rows){
+  const csv = [headers, ...rows].map(r => r.map(csvEscape).join(",")).join("\r\n");
+  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = fileName;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function exportChart(chartId, format, btn){
+  const data = chartExports[chartId];
+  if (!data || !data.rows.length){ alert("No data to export for this chart yet."); return; }
+  const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+  const fileBase = (CHART_NAMES[chartId] || chartId) + "_" + stamp;
+  if (format === "csv"){
+    downloadCSV(fileBase + ".csv", data.headers, data.rows);
+    return;
+  }
+  const label = btn ? btn.textContent : "";
+  try {
+    if (btn){ btn.disabled = true; btn.textContent = "..."; }
+    const XLSX = await loadXlsx();
+    const ws = XLSX.utils.aoa_to_sheet([data.headers, ...data.rows]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Chart data");
+    XLSX.writeFile(wb, fileBase + ".xlsx");
+  } catch (error){
+    console.error("Chart export failed", error);
+    alert("Excel export failed: " + error.message);
+  } finally {
+    if (btn){ btn.disabled = false; btn.textContent = label; }
+  }
+}
+document.querySelectorAll(".chart-export").forEach(el => {
+  const chartId = el.dataset.chart;
+  el.querySelectorAll(".chart-export-btn").forEach(btn => {
+    btn.addEventListener("click", () => exportChart(chartId, btn.dataset.format, btn));
+  });
+});
 
 function campaignLabel(name){
   return String(name).replace(/^SNID\s+/i, "");
