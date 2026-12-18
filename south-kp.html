@@ -60,6 +60,10 @@
   .panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
   .panel h2{margin:0;font-size:1rem}
   .panel-note{font-size:.8rem;color:var(--muted)}
+  .chart-export{display:flex;gap:6px;flex-wrap:wrap}
+  .chart-export-btn{font:inherit;font-size:.74rem;font-weight:600;padding:5px 10px;border:1px solid var(--border);border-radius:6px;
+    background:#fff;color:var(--primary);cursor:pointer;white-space:nowrap}
+  .chart-export-btn:hover{background:#eef3fa;border-color:var(--primary)}
   .chartbox{position:relative;height:330px}
   .analysis-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.9fr);gap:16px;align-items:stretch}
   .analysis-grid .panel{margin:0}
@@ -164,7 +168,10 @@
   <section class="panel">
     <div class="panel-head">
       <h2>UC categories across campaigns</h2>
-      <span id="trendNote" class="panel-note">Stacked UC counts · all campaigns</span>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span id="trendNote" class="panel-note">Stacked UC counts · all campaigns</span>
+        <div class="chart-export" data-chart="campaignChart"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div>
+      </div>
     </div>
     <div class="chartbox"><canvas id="campaignChart" aria-label="Category count by campaign" role="img"></canvas></div>
   </section>
@@ -180,7 +187,10 @@
     <section class="panel">
       <div class="panel-head">
         <h2>Category count by district</h2>
-        <span id="districtNote" class="panel-note"></span>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <span id="districtNote" class="panel-note"></span>
+          <div class="chart-export" data-chart="districtChart"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div>
+        </div>
       </div>
       <div class="chartbox"><canvas id="districtChart" aria-label="Category counts by district" role="img"></canvas></div>
     </section>
@@ -240,6 +250,56 @@ function loadXlsx(){
   });
   return xlsxLoad;
 }
+
+/* Holds the exact rows currently plotted in each chart (post-filter), keyed by canvas id,
+   so the per-chart export buttons always export what's on screen. */
+const chartExports = {};
+function recordChartExport(id, indexLabel, labels, datasets){
+  chartExports[id] = {
+    headers: [indexLabel, ...datasets.map((d, i) => d.label || (datasets.length > 1 ? `Series ${i + 1}` : "Value"))],
+    rows: labels.map((lbl, i) => [lbl, ...datasets.map(d => d.data[i] ?? "")])
+  };
+}
+function csvEscape(v){
+  const s = v == null ? "" : String(v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function downloadCSV(fileName, headers, rows){
+  const csv = [headers, ...rows].map(r => r.map(csvEscape).join(",")).join("\r\n");
+  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = fileName;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function exportChart(chartId, format, btn){
+  const data = chartExports[chartId];
+  if (!data || !data.rows.length){ alert("No data to export for this chart yet."); return; }
+  const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+  const fileBase = chartId + "_" + stamp;
+  if (format === "csv"){ downloadCSV(fileBase + ".csv", data.headers, data.rows); return; }
+  const label = btn ? btn.textContent : "";
+  try {
+    if (btn){ btn.disabled = true; btn.textContent = "..."; }
+    const XLSX = await loadXlsx();
+    const ws = XLSX.utils.aoa_to_sheet([data.headers, ...data.rows]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Chart data");
+    XLSX.writeFile(wb, fileBase + ".xlsx");
+  } catch (error){
+    console.error("Chart export failed", error);
+    alert("Excel export failed: " + error.message);
+  } finally {
+    if (btn){ btn.disabled = false; btn.textContent = label; }
+  }
+}
+document.querySelectorAll(".chart-export").forEach(el => {
+  const chartId = el.dataset.chart;
+  el.querySelectorAll(".chart-export-btn").forEach(btn => {
+    btn.addEventListener("click", () => exportChart(chartId, btn.dataset.format, btn));
+  });
+});
 
 function normalizeCode(value){
   if(value===null||value===undefined||String(value).trim()==="")return "";
@@ -405,6 +465,7 @@ function renderCharts(campaign){
     data:{labels:campaigns.map(item=>item.label),datasets},
     options:{...buildChartOptions(false),scales:{x:{stacked:true,ticks:{maxRotation:35,minRotation:25},grid:{display:false}},y:{stacked:true,beginAtZero:true,ticks:{precision:0},title:{display:true,text:"Number of UCs"}}}}
   });
+  recordChartExport("campaignChart","Campaign",campaigns.map(item=>item.label),datasets);
   const districtNames=selectedDistrict.length?state.districts.filter(name=>selectedDistrict.includes(norm(name))):state.districts;
   const districtData=state.categories.map(category=>({
     label:category,
@@ -418,6 +479,7 @@ function renderCharts(campaign){
     data:{labels:districtNames.map(districtLabel),datasets:districtData},
     options:{...buildChartOptions(true),indexAxis:"y",scales:{x:{stacked:true,beginAtZero:true,ticks:{precision:0},title:{display:true,text:"Number of UCs"}},y:{stacked:true,grid:{display:false}}}}
   });
+  recordChartExport("districtChart","District",districtNames.map(districtLabel),districtData);
   const yearsPicked=picked("yearFilter");
   const campaignScope=yearsPicked.length?`${yearsPicked.join(", ")} campaigns`:"All campaigns";
   $("trendNote").textContent=selectedDistrict.length?`${campaignScope} · ${selectedDistrict.length===1?districtLabel(selectedDistrict[0]):selectedDistrict.length+" districts"}`:`${campaignScope} · all South KP districts`;

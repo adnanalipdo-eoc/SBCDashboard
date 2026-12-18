@@ -52,6 +52,10 @@
   .panel h2{margin:0;font-size:1rem}
   .panel-note{font-size:.8rem;color:var(--muted)}
   .charts-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}
+  .chart-export{display:flex;gap:6px;flex-wrap:wrap}
+  .chart-export-btn{font:inherit;font-size:.74rem;font-weight:600;padding:5px 10px;border:1px solid var(--border);border-radius:6px;
+    background:#fff;color:var(--primary);cursor:pointer;white-space:nowrap}
+  .chart-export-btn:hover{background:#eef3fa;border-color:var(--primary)}
   .chartbox{position:relative;height:310px}
   .wide{grid-column:1/-1}
   .analysis-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:16px;margin-bottom:16px}
@@ -142,11 +146,11 @@
   <section id="kpis" class="kpis" aria-label="Influencer orientation summary"></section>
   <div class="charts-grid">
     <section class="panel">
-      <div class="panel-head"><h2>Orientation progress by campaign</h2><span class="panel-note">Non-empty “Oriented” records</span></div>
+      <div class="panel-head"><h2>Orientation progress by campaign</h2><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="panel-note">Non-empty “Oriented” records</span><div class="chart-export" data-chart="campaignChart"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div></div>
       <div class="chartbox"><canvas id="campaignChart" role="img" aria-label="Number of influencers oriented by campaign"></canvas></div>
     </section>
     <section class="panel">
-      <div class="panel-head"><h2>Influencers by gender</h2><span class="panel-note">Current district and occupation filters</span></div>
+      <div class="panel-head"><h2>Influencers by gender</h2><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="panel-note">Current district and occupation filters</span><div class="chart-export" data-chart="genderChart"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div></div>
       <div class="chartbox"><canvas id="genderChart" role="img" aria-label="Influencer counts by gender"></canvas></div>
     </section>
   </div>
@@ -182,6 +186,70 @@ const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;"
 const number=value=>{const parsed=Number(String(value??"").replace(/,/g,"").trim());return Number.isFinite(parsed)?parsed:0};
 const ALIASES={ABBOTTABAD:"ABOTABAD",BAJAUR:"BAJOUR",CHARSADDA:"CHARSADA",LAKKIMARWAT:"LAKKIMRWT"};
 const state={rows:[],campaigns:[],districts:[],features:[],map:null,mapLayer:null,charts:{}};
+
+let xlsxLoadPromise=null;
+function loadXlsx(){
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  if(!xlsxLoadPromise){
+    xlsxLoadPromise=new Promise((resolve,reject)=>{
+      const script=document.createElement("script");
+      script.src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+      script.onload=()=>window.XLSX?resolve(window.XLSX):reject(new Error("Excel library loaded without its browser API."));
+      script.onerror=()=>reject(new Error("Could not load the Excel library. Check your internet connection and try again."));
+      document.head.appendChild(script);
+    }).catch(error=>{xlsxLoadPromise=null;throw error});
+  }
+  return xlsxLoadPromise;
+}
+/* Holds the exact rows currently plotted in each chart (post-filter), keyed by canvas id,
+   so the per-chart export buttons always export what's on screen. */
+const chartExports={};
+function recordChartExport(id,indexLabel,labels,datasets){
+  chartExports[id]={
+    headers:[indexLabel,...datasets.map((d,i)=>d.label||(datasets.length>1?`Series ${i+1}`:"Value"))],
+    rows:labels.map((lbl,i)=>[lbl,...datasets.map(d=>d.data[i]??"")])
+  };
+}
+function csvEscape(v){
+  const s=v==null?"":String(v);
+  return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+}
+function downloadCSV(fileName,headers,rows){
+  const csv=[headers,...rows].map(r=>r.map(csvEscape).join(",")).join("\r\n");
+  const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8;"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;a.download=fileName;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function exportChart(chartId,format,btn){
+  const data=chartExports[chartId];
+  if(!data||!data.rows.length){alert("No data to export for this chart yet.");return}
+  const stamp=new Date().toISOString().replace(/[-:T]/g,"").slice(0,14);
+  const fileBase=chartId+"_"+stamp;
+  if(format==="csv"){downloadCSV(fileBase+".csv",data.headers,data.rows);return}
+  const label=btn?btn.textContent:"";
+  try{
+    if(btn){btn.disabled=true;btn.textContent="..."}
+    const XLSX=await loadXlsx();
+    const ws=XLSX.utils.aoa_to_sheet([data.headers,...data.rows]);
+    const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,ws,"Chart data");
+    XLSX.writeFile(wb,fileBase+".xlsx");
+  }catch(error){
+    console.error("Chart export failed",error);
+    alert("Excel export failed: "+error.message);
+  }finally{
+    if(btn){btn.disabled=false;btn.textContent=label}
+  }
+}
+document.querySelectorAll(".chart-export").forEach(el=>{
+  const chartId=el.dataset.chart;
+  el.querySelectorAll(".chart-export-btn").forEach(btn=>{
+    btn.addEventListener("click",()=>exportChart(chartId,btn.dataset.format,btn));
+  });
+});
 
 function districtKey(value){const normalized=key(value);return ALIASES[normalized]||normalized}
 function campaignSort(label){
@@ -250,13 +318,17 @@ function makeChart(id,type,data,options){
 }
 function renderCharts(rows){
   const campaigns=state.campaigns;
+  const campaignDatasets=[{label:"Oriented",data:campaigns.map(campaign=>rows.filter(row=>norm(row.orientations[campaign])==="ORIENTED").length),backgroundColor:"#2f9e44",borderRadius:5}];
   makeChart("campaignChart","bar",{
     labels:campaigns,
-    datasets:[{label:"Oriented",data:campaigns.map(campaign=>rows.filter(row=>norm(row.orientations[campaign])==="ORIENTED").length),backgroundColor:"#2f9e44",borderRadius:5}]
+    datasets:campaignDatasets
   },{scales:{x:{grid:{display:false},ticks:{maxRotation:25,minRotation:0}},y:{beginAtZero:true,ticks:{precision:0},title:{display:true,text:"Influencers"}}}});
+  recordChartExport("campaignChart","Campaign",campaigns,campaignDatasets);
   const genderCounts=new Map();
   rows.forEach(row=>{const label=row.gender||"Not stated";genderCounts.set(label,(genderCounts.get(label)||0)+1)});
-  makeChart("genderChart","doughnut",{labels:[...genderCounts.keys()],datasets:[{data:[...genderCounts.values()],backgroundColor:["#4c6ef5","#f06595","#adb5bd","#20c997"]}]},{cutout:"58%"});
+  const genderLabels=[...genderCounts.keys()],genderDatasets=[{data:[...genderCounts.values()],backgroundColor:["#4c6ef5","#f06595","#adb5bd","#20c997"]}];
+  makeChart("genderChart","doughnut",{labels:genderLabels,datasets:genderDatasets},{cutout:"58%"});
+  recordChartExport("genderChart","Gender",genderLabels,genderDatasets);
 }
 function renderMap(rows){
   if(!state.map||!state.features.length)return;

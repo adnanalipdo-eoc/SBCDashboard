@@ -74,6 +74,11 @@ main{padding:16px 20px;max-width:1500px;margin:0 auto}
 .three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:14px;margin-bottom:14px}
 .panel{background:#fff;box-shadow:2px 3px 6px #0003;min-width:0}
 .panel h2{margin:0;background:var(--navy);color:#fff;font-size:15px;padding:4px 10px;font-weight:600}
+.panel-head-bar{background:var(--navy);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 10px;flex-wrap:wrap}
+.panel-head-bar h2{background:none;padding:0;margin:0}
+.chart-export{display:flex;gap:6px;flex-wrap:wrap}
+.chart-export-btn{font:600 11px "Segoe UI",system-ui,sans-serif;padding:4px 9px;border:1px solid rgba(255,255,255,.55);border-radius:6px;background:rgba(255,255,255,.12);color:#fff;cursor:pointer;white-space:nowrap}
+.chart-export-btn:hover:not(:disabled){background:rgba(255,255,255,.25)}
 .box{height:330px;padding:8px;position:relative}
 .map{height:440px;background:#DDE3EA}
 .tw{overflow:auto}.tall{max-height:440px}
@@ -277,6 +282,58 @@ function loadXlsx(){
   }
   return xlsxLoadPromise;
 }
+/* Holds the exact rows currently plotted in each chart (post-filter), keyed by canvas id,
+   so the per-chart export buttons always export what's on screen. */
+const chartExports={};
+function recordChartExport(id,indexLabel,labels,datasets){
+  chartExports[id]={
+    headers:[indexLabel,...datasets.map((d,i)=>d.label||(datasets.length>1?`Series ${i+1}`:'Value'))],
+    rows:labels.map((lbl,i)=>[lbl,...datasets.map(d=>d.data[i]??'')])
+  };
+}
+function csvEscape(v){
+  const s=v==null?'':String(v);
+  return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+}
+function downloadCSV(fileName,headers,rows){
+  const csv=[headers,...rows].map(r=>r.map(csvEscape).join(',')).join('\r\n');
+  const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download=fileName;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function exportChart(chartId,format,btn){
+  const data=chartExports[chartId];
+  if(!data||!data.rows.length){alert('No data to export for this chart yet.');return}
+  const stamp=new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
+  const fileBase=chartId+'_'+stamp;
+  if(format==='csv'){downloadCSV(fileBase+'.csv',data.headers,data.rows);return}
+  const label=btn?btn.textContent:'';
+  try{
+    if(btn){btn.disabled=true;btn.textContent='...'}
+    const XLSX=await loadXlsx();
+    const ws=XLSX.utils.aoa_to_sheet([data.headers,...data.rows]);
+    const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,ws,'Chart data');
+    XLSX.writeFile(wb,fileBase+'.xlsx');
+  }catch(error){
+    console.error('Chart export failed',error);
+    alert('Excel export failed: '+error.message);
+  }finally{
+    if(btn){btn.disabled=false;btn.textContent=label}
+  }
+}
+// The chart panels are injected dynamically (per section), so the export buttons are
+// wired once via delegation on #main rather than queried at load time.
+document.getElementById('main').addEventListener('click',e=>{
+  const btn=e.target.closest('.chart-export-btn');
+  if(!btn)return;
+  const wrap=btn.closest('.chart-export');
+  exportChart(wrap.dataset.chart,btn.dataset.format,btn);
+});
+
 async function loadShape(path){
   const result=await shp(new URL(path,location.href).href);
   return Array.isArray(result)?result[0]:result;
@@ -324,10 +381,10 @@ function secHTML(s){const k=s.k;return `<section class="sec"><h3>${s.t}</h3>
 <div class="cards" id="${k}-cards"></div>
 <div class="two"><div class="panel"><h2>District and UC wise map</h2><div class="map" id="${k}-map"></div></div>
 <div class="panel"><h2>District wise summary</h2><div class="tw tall"><table id="${k}-tab"></table></div></div></div>
-<div class="panel" style="margin-bottom:14px"><h2>Campaign-wise Status Trend</h2><div class="box"><canvas id="${k}-trend"></canvas></div></div>
-<div class="panel" style="margin-bottom:14px"><h2>District-wise Reported, Resolved / Partially Resolved and Pending</h2><div class="box" style="height:380px"><canvas id="${k}-dr"></canvas></div></div>
-<div class="three"><div class="panel"><h2>Status</h2><div class="box"><canvas id="${k}-st"></canvas></div></div>
-<div class="panel"><h2>District wise target, covered and still missed</h2><div class="box" id="${k}-dbox"><canvas id="${k}-ds"></canvas></div></div></div>
+<div class="panel" style="margin-bottom:14px"><div class="panel-head-bar"><h2>Campaign-wise Status Trend</h2><div class="chart-export" data-chart="${k}-trend"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div><div class="box"><canvas id="${k}-trend"></canvas></div></div>
+<div class="panel" style="margin-bottom:14px"><div class="panel-head-bar"><h2>District-wise Reported, Resolved / Partially Resolved and Pending</h2><div class="chart-export" data-chart="${k}-dr"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div><div class="box" style="height:380px"><canvas id="${k}-dr"></canvas></div></div>
+<div class="three"><div class="panel"><div class="panel-head-bar"><h2>Status</h2><div class="chart-export" data-chart="${k}-st"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div><div class="box"><canvas id="${k}-st"></canvas></div></div>
+<div class="panel"><div class="panel-head-bar"><h2>District wise target, covered and still missed</h2><div class="chart-export" data-chart="${k}-ds"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div><div class="box" id="${k}-dbox"><canvas id="${k}-ds"></canvas></div></div></div>
 <div class="panel"><h2>Detailed list</h2><p class="repeat-help">UC repeats are counted across distinct campaigns in the full dataset, independent of the current filters. Cross-category badges flag UCs also listed under the other section.</p><div class="tw tall"><table id="${k}-det"></table></div></div></section>`}
 
 function mk(id,type,labels,ds,o={}){
@@ -338,6 +395,7 @@ function mk(id,type,labels,ds,o={}){
     plugins:{legend:{display:dn||ds.length>1,position:'bottom',labels:{usePointStyle:true,padding:14}},tooltip:{callbacks:o.tt||{}},
       datalabels:{display:c=>(o.dl||labels.length<=12)&&c.dataset.data[c.dataIndex]>0,clip:false,color:ctr?'#fff':'#333',font:{weight:'600',size:o.dlSize||10},anchor:ctr?'center':'end',align:ctr?'center':'end',formatter:v=>fmt(v)}},
     ...(dn?{cutout:'55%'}:{scales:{[cat]:{stacked:!!o.st,grid:{display:false},ticks:o.ticks||{}},[val]:{stacked:!!o.st,beginAtZero:true,grid:{color:'#E8E8E8'}}}})}});
+  recordChartExport(id,o.xLabel||'Category',labels,ds);
 }
 
 function render(){
@@ -366,7 +424,7 @@ function renderCampaignStatusTrend(sectionKey){
     borderWidth:1
   }));
   const id=sectionKey+'-trend';
-  mk(id,'bar',campaigns,data,{st:true,ticks:{precision:0},dl:true,dlSize:campaigns.length>12?9:10});
+  mk(id,'bar',campaigns,data,{st:true,ticks:{precision:0},dl:true,dlSize:campaigns.length>12?9:10,xLabel:'Campaign'});
 }
 function renderSec(s,rows){
   const k=s.k,S=(f,a=rows)=>a.reduce((x,r)=>x+r[f],0);
@@ -392,17 +450,17 @@ function renderSec(s,rows){
     <tfoot><tr><td class="l"></td><td class="l">Total</td>${tr(0,tot)}</tr></tfoot>`;
   // charts
   const st=Object.keys(COL);
-  mk(k+'-st','doughnut',st,[{data:st.map(x=>rows.filter(r=>r.status===x).length),backgroundColor:st.map(x=>COL[x])}]);
+  mk(k+'-st','doughnut',st,[{data:st.map(x=>rows.filter(r=>r.status===x).length),backgroundColor:st.map(x=>COL[x])}],{xLabel:'Status'});
   const dr=[...dm].sort((a,b)=>b[1].n-a[1].n||a[0].localeCompare(b[0]));
   mk(k+'-dr','bar',dr.map(x=>x[0]),[
     {label:'Resolved / Partially resolved',backgroundColor:'#2E9E4F',borderColor:'#2E9E4F',borderWidth:1,data:dr.map(x=>x[1].res+x[1].par)},
     {label:'Pending',backgroundColor:'#7A1F2B',borderColor:'#7A1F2B',borderWidth:1,data:dr.map(x=>x[1].nr)},
     {type:'line',label:'Reported (total)',data:dr.map(x=>x[1].n),showLine:false,pointRadius:0,pointHoverRadius:0,backgroundColor:'#0A1450',borderColor:'#0A1450',
       datalabels:{anchor:'end',align:'top',color:'#0A1450',font:{weight:'700',size:10}}}
-  ],{st:true,dl:true,dlSize:dr.length>20?9:10,ticks:{precision:0,maxRotation:60,minRotation:dr.length>12?45:0,autoSkip:false}});
+  ],{st:true,dl:true,dlSize:dr.length>20?9:10,ticks:{precision:0,maxRotation:60,minRotation:dr.length>12?45:0,autoSkip:false},xLabel:'District'});
   const dd=[...dm].sort((a,b)=>b[1].t-a[1].t).slice(0,40);
   $('#'+k+'-dbox').style.height=Math.max(330,dd.length*28+90)+'px';
-  mk(k+'-ds','bar',dd.map(x=>x[0]),[{label:'Target',backgroundColor:'#118DFF',data:dd.map(x=>x[1].t)},{label:'Covered',backgroundColor:'#2E9E4F',data:dd.map(x=>x[1].c)},{label:'Still missed',backgroundColor:'#7A1F2B',data:dd.map(x=>x[1].ms)}],{h:true,st:true});
+  mk(k+'-ds','bar',dd.map(x=>x[0]),[{label:'Target',backgroundColor:'#118DFF',data:dd.map(x=>x[1].t)},{label:'Covered',backgroundColor:'#2E9E4F',data:dd.map(x=>x[1].c)},{label:'Still missed',backgroundColor:'#7A1F2B',data:dd.map(x=>x[1].ms)}],{h:true,st:true,xLabel:'District'});
   // detail list
   const sorted=[...rows].sort((a,b)=>a.dist.localeCompare(b.dist)||a.uc.localeCompare(b.uc));
   $('#'+k+'-det').innerHTML=`<thead><tr><th class="l">District Name</th><th class="l">Campaign Name</th><th class="l">UC Name</th><th class="l">UC repeat</th>${(k==='security'||k==='other')?'':'<th class="l">Reason in detail</th>'}<th class="l">Status</th>${(k==='security'||k==='other')?'':'<th class="l">Actions / Efforts for resolution</th>'}<th>Target</th><th>Coverage</th><th>Still NA</th><th>Still Ref</th><th>Still Missed</th></tr></thead><tbody>${
