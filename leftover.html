@@ -14,26 +14,29 @@
 :root{--navy:#0A1450;--bg:#F3F3F3;--border:#dde2e8;--text:#222}
 *{box-sizing:border-box}
 body{margin:0;padding-left:220px;background:var(--bg);font:14px/1.4 "Segoe UI",system-ui,sans-serif;color:var(--text)}
-header{width:calc(100% + 220px);margin-left:-220px;background:#fff;padding:14px 20px 6px 244px;border-bottom:3px solid var(--navy)}
+header{position:relative;z-index:1800!important;width:calc(100% + 220px);margin-left:-220px;background:#fff;padding:14px 20px 6px 244px;border-bottom:3px solid var(--navy)}
 h1{margin:0;font-size:27px;color:var(--navy);font-weight:800;line-height:1.2}
 .subt{margin:2px 0 6px;font-size:17px;color:#555;font-weight:600}
 .filters{display:flex;flex-wrap:wrap;gap:10px;padding:6px 0 8px;align-items:end}
 .filters label{display:flex;flex-direction:column;font-size:12px;color:#555;gap:2px}
 select{font:inherit;padding:5px 8px;border:1px solid #bbb;background:#fff;min-width:150px;max-width:260px}
-.filters .fl{display:flex;flex-direction:column;font-size:12px;color:#555;gap:2px}
-.ms{position:relative}
-.ms-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:150px;max-width:260px;width:100%;padding:5px 8px;border:1px solid #bbb;background:#fff;color:var(--text);font:400 14px "Segoe UI",system-ui,sans-serif;text-align:left}
-.ms-btn:hover:not(:disabled){background:#fff;border-color:var(--navy)}
-.ms-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ms-btn::after{content:"▾";font-size:12px;color:#666}
-.ms-panel{display:none;position:absolute;z-index:1500;left:0;top:100%;min-width:240px;max-width:340px;background:#fff;border:1px solid #bbb;box-shadow:0 6px 16px #0003}
+.filters .fl{display:block}
+.ms{position:relative;z-index:1}
+.ms.open{z-index:5}
+.filters .ms>label{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;font-size:14px;color:#6b7585}
+.ms-btn{display:inline-flex!important;align-items:center;justify-content:flex-start!important;gap:8px;width:auto!important;min-width:150px;min-height:40px;padding:8px 14px!important;border:1px solid #d6dce6!important;border-radius:12px!important;background:#fff!important;color:#1f2a44!important;font:400 15px "Segoe UI",system-ui,sans-serif!important;cursor:pointer;box-shadow:none}
+.ms-btn:hover:not(:disabled){background:#fff!important;border-color:#aab4c5!important}
+.ms-btn span{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-btn::after{content:"▾";font-size:12px;color:#1f2a44}
+.ms-panel{display:none;position:absolute;z-index:3000;left:0;top:calc(100% + 6px);min-width:250px;max-width:360px;padding:10px 14px 8px;background:#fff!important;color:#1f2a44;border:1px solid #dde2e8;border-radius:16px;box-shadow:0 12px 32px rgba(31,41,51,.2)}
 .ms.open .ms-panel{display:block}
-.ms-tools{display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--border)}
-.ms-tools button{padding:3px 8px;font-size:12px}
-.ms-list{max-height:260px;overflow:auto;padding:4px 0}
-.ms-opt{display:flex;flex-direction:row;align-items:center;gap:8px;padding:4px 10px;font-size:13px;color:var(--text);cursor:pointer}
-.ms-opt:hover{background:#EAF0F8}
-.ms-opt input{margin:0;flex:none}
+.ms-tools{display:flex;gap:14px;padding:2px 0 8px;border-bottom:1px solid #e3e7ee}
+.ms-tools button{padding:0!important;min-height:0!important;border:0!important;background:none!important;color:#3b4a6b!important;font:400 14px "Segoe UI",system-ui,sans-serif!important;text-decoration:underline;cursor:pointer}
+.ms-tools button:hover{color:#0A1450!important;background:none!important}
+.ms-list{max-height:280px;overflow:auto;padding-top:6px}
+.filters .ms-panel .ms-opt{display:flex!important;flex-direction:row!important;align-items:center;gap:12px;padding:7px 2px;font-size:16px;color:#1f2a44!important;text-align:left;cursor:pointer}
+.filters .ms-panel .ms-opt span{color:#1f2a44!important}
+.ms-opt input{margin:0;flex:none;width:18px;height:18px;accent-color:#2563eb}
 .actions{display:flex;gap:8px;align-items:center;padding-bottom:8px}
 button{font:600 13px "Segoe UI",system-ui,sans-serif;padding:7px 12px;border:1px solid var(--navy);background:#fff;color:var(--navy);cursor:pointer}
 button:hover:not(:disabled){background:#EAF0F8}
@@ -73,7 +76,6 @@ main{padding:16px 20px;max-width:1500px;margin:0 auto}
 .panel h2{margin:0;background:var(--navy);color:#fff;font-size:15px;padding:4px 10px;font-weight:600}
 .box{height:330px;padding:8px;position:relative}
 .map{height:440px;background:#DDE3EA}
-.msg{padding:16px;color:#7A1F2B}
 .tw{overflow:auto}.tall{max-height:440px}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{padding:6px 9px;text-align:right;white-space:nowrap}
@@ -137,10 +139,10 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
   <h1>Leftover</h1>
   <p class="subt">Boycotts, Security and Other Reasons | Intra Campaign Phase</p>
   <div class="filters">
-    <div class="fl"><span>Campaign</span><div class="ms" id="ms-fc"><button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button><div class="ms-panel"></div></div><select id="fc" hidden style="display:none!important"><option value="">All</option></select></div>
-    <div class="fl"><span>District</span><div class="ms" id="ms-fd"><button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button><div class="ms-panel"></div></div><select id="fd" hidden style="display:none!important"><option value="">All</option></select></div>
-    <div class="fl"><span>Status</span><div class="ms" id="ms-fs"><button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button><div class="ms-panel"></div></div><select id="fs" hidden style="display:none!important"><option value="">All</option></select></div>
-    <div class="fl"><span>Leftover Reason</span><div class="ms" id="ms-fr"><button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button><div class="ms-panel"></div></div><select id="fr" hidden style="display:none!important"><option value="">All</option></select></div>
+    <div class="fl"><div class="ms" id="ms-fc"><label>Campaign<button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button></label><div class="ms-panel"></div></div><select id="fc" hidden style="display:none!important"><option value="">All</option></select></div>
+    <div class="fl"><div class="ms" id="ms-fd"><label>District<button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button></label><div class="ms-panel"></div></div><select id="fd" hidden style="display:none!important"><option value="">All</option></select></div>
+    <div class="fl"><div class="ms" id="ms-fs"><label>Status<button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button></label><div class="ms-panel"></div></div><select id="fs" hidden style="display:none!important"><option value="">All</option></select></div>
+    <div class="fl"><div class="ms" id="ms-fr"><label>Leftover Reason<button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button></label><div class="ms-panel"></div></div><select id="fr" hidden style="display:none!important"><option value="">All</option></select></div>
     <div class="actions">
       <button type="button" id="refreshBtn" title="Reload latest dashboard data">Refresh</button>
     </div>
@@ -171,9 +173,10 @@ function msInit(id){
   panel.innerHTML='<div class="ms-tools"><button type="button" data-a="all">Select all</button><button type="button" data-a="none">Clear</button></div><div class="ms-list">'+
     opts.map(v=>`<label class="ms-opt"><input type="checkbox" value="${esc(v)}"><span>${esc(v)}</span></label>`).join('')+'</div>';
   const boxes=[...panel.querySelectorAll('input')];
+  const name=root.querySelector('label').firstChild.textContent.trim();btn.firstChild.textContent=name+': All';
   const sync=()=>{
     const set=FSEL[id];set.clear();boxes.forEach(b=>{if(b.checked)set.add(b.value)});
-    const v=[...set];btn.firstChild.textContent=v.length===0?'All':v.length===1?v[0]:v.length+' selected';btn.title=v.join(', ');
+    const v=[...set];btn.firstChild.textContent=name+': '+(v.length===0?'All':v.length===1?v[0]:v.length+' selected');btn.title=v.join(', ');
     sel.value=v.length===1?v[0]:'';
     render();
   };
