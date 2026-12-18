@@ -33,7 +33,19 @@
   .site-sidebar .side-submenu button{min-height:38px;border-color:#c9dfd9;background:#f1f8f6;color:#246f61;font-size:.8rem}
   .site-sidebar a:focus-visible,.site-sidebar button:focus-visible,.site-sidebar summary:focus-visible{outline:2px solid #1f77b4;outline-offset:2px}
   .filters{position:sticky;top:0;z-index:1000;display:flex;flex-wrap:wrap;gap:12px;align-items:end;background:var(--card);padding:10px 24px;border-bottom:1px solid var(--border)}
-  .filters label{display:grid;gap:4px;font-size:.8rem;color:var(--muted)}
+  .filters label,.filters .fg{display:grid;gap:4px;font-size:.8rem;color:var(--muted)}
+  .ms{position:relative;display:inline-block;min-width:170px}
+  .ms-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:170px;padding:7px 10px;font:inherit;font-size:.9rem;text-align:left;border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--text);cursor:pointer}
+  .ms-btn:disabled{opacity:.6;cursor:not-allowed}
+  .ms-btn .ms-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ms-btn::after{content:"\25BE";font-size:.8rem;color:var(--muted)}
+  .ms-panel{display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:3000;min-width:100%;width:max-content;max-width:320px;max-height:320px;overflow:auto;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 10px 26px rgba(24,43,73,.16);padding:6px}
+  .ms.open .ms-panel{display:block}
+  .ms-actions{display:flex;gap:6px;padding:2px 2px 6px;border-bottom:1px solid var(--border);margin-bottom:4px}
+  .ms-actions button{flex:1;padding:4px 8px;font:inherit;font-size:.78rem;border:1px solid var(--border);border-radius:6px;background:#f4f7fb;color:var(--text);cursor:pointer}
+  .ms-opt{display:flex!important;flex-direction:row;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;font-size:.86rem!important;color:var(--text)!important;cursor:pointer;white-space:nowrap}
+  .ms-opt:hover{background:#eef4fb}
+  .ms-opt input{min-width:0;width:auto;margin:0;padding:0}
   select,input{font:inherit;font-size:.9rem;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--text);min-width:170px}
   input{min-width:220px}
   main{padding:18px 24px;max-width:1600px;margin:0 auto}
@@ -90,7 +102,7 @@
     .site-sidebar .side-submenu button{justify-content:flex-start;gap:10px;padding:8px 10px}
     .site-sidebar details:not([open]) .side-submenu{display:none}
     .filters{padding:10px 14px}
-    .filters label,.filters select,.filters input{width:100%}
+    .filters label,.filters .fg,.filters select,.filters input,.filters .ms{width:100%}
     .status{margin-left:0}
     main{padding:14px}
     .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
@@ -139,9 +151,9 @@
   <a class="source-link" href="https://docs.google.com/spreadsheets/d/e/2PACX-1vS9YKOlcfGB2J7dd4Q1UzncP0UU-gOdeBOkmtPa3kiKslcQzDMgdBxnE3vRWk6JVQ/pubhtml" target="_blank" rel="noopener noreferrer">Open categorization source ↗</a>
 </header>
 <div class="filters">
-  <label>Year<select id="yearFilter" disabled></select></label>
+  <div class="fg">Year<select id="yearFilter" multiple disabled></select></div>
   <label>Campaign Name<select id="campaignFilter" disabled></select></label>
-  <label>District<select id="districtFilter" disabled></select></label>
+  <div class="fg">District<select id="districtFilter" multiple disabled></select></div>
   <span id="loadStatus" class="status" role="status" aria-live="polite">Loading campaign categories…</span>
 </div>
 <div id="errorBanner" class="alert" role="alert"></div>
@@ -186,7 +198,7 @@
     <div class="panel-head">
       <h2>Union Council details</h2>
       <div class="table-tools">
-        <select id="categoryFilter" aria-label="Filter by category" disabled><option value="">All categories</option></select>
+        <select id="categoryFilter" aria-label="Filter by category" multiple disabled></select>
         <input id="searchFilter" type="search" placeholder="Search district, tehsil or UC" aria-label="Search UC records" disabled>
       </div>
     </div>
@@ -270,9 +282,54 @@ function categoryColor(category){
   return EXTRA_COLORS[index%EXTRA_COLORS.length];
 }
 
+const picked=id=>[...$(id).selectedOptions].map(option=>option.value);
+const districtPicked=()=>picked("districtFilter");
+const inPicked=(list,value)=>!list.length||list.includes(value);
+
+/* ---- checkbox multi-select dropdowns (empty selection = All) ---- */
+const MS_ALL={yearFilter:"All years",districtFilter:"All South KP districts",categoryFilter:"All categories"};
+function msLabel(select){
+  const chosen=[...select.selectedOptions];
+  if(!chosen.length)return MS_ALL[select.id]||"All";
+  if(chosen.length===1)return chosen[0].textContent;
+  return `${chosen.length} selected`;
+}
+function msRefresh(select){
+  const box=select._ms;if(!box)return;
+  box.querySelector(".ms-txt").textContent=msLabel(select);
+  box.querySelector(".ms-btn").disabled=select.disabled;
+  box.querySelectorAll(".ms-opt input").forEach(input=>{input.checked=select.options[input.dataset.i].selected});
+}
+function msBuild(select){
+  if(!select._ms){
+    const box=document.createElement("div");box.className="ms";
+    box.innerHTML='<button type="button" class="ms-btn" aria-haspopup="true"><span class="ms-txt"></span></button><div class="ms-panel"></div>';
+    select.style.display="none";select.insertAdjacentElement("afterend",box);select._ms=box;
+    box.querySelector(".ms-btn").addEventListener("click",()=>{
+      const open=!box.classList.contains("open");
+      document.querySelectorAll(".ms.open").forEach(item=>item.classList.remove("open"));
+      box.classList.toggle("open",open);
+    });
+  }
+  const panel=select._ms.querySelector(".ms-panel");
+  panel.innerHTML='<div class="ms-actions"><button type="button" data-act="all">Select all</button><button type="button" data-act="none">Clear</button></div>'+
+    [...select.options].map((option,i)=>`<label class="ms-opt"><input type="checkbox" data-i="${i}"><span>${escapeHtml(option.textContent)}</span></label>`).join("");
+  panel.onclick=event=>{
+    const act=event.target.dataset&&event.target.dataset.act;
+    if(act){[...select.options].forEach(option=>option.selected=act==="all");msRefresh(select);select.dispatchEvent(new Event("change"));}
+  };
+  panel.onchange=event=>{
+    const input=event.target.closest(".ms-opt input");if(!input)return;
+    select.options[input.dataset.i].selected=input.checked;msRefresh(select);select.dispatchEvent(new Event("change"));
+  };
+  msRefresh(select);
+}
+document.addEventListener("click",event=>{if(!event.target.closest(".ms"))document.querySelectorAll(".ms.open").forEach(item=>item.classList.remove("open"))});
+document.addEventListener("keydown",event=>{if(event.key==="Escape")document.querySelectorAll(".ms.open").forEach(item=>item.classList.remove("open"))});
+
 function campaignsForSelectedYear(){
-  const year=$("yearFilter").value;
-  return state.campaigns.filter(campaign=>!year||String(campaign.year)===year);
+  const years=picked("yearFilter");
+  return state.campaigns.filter(campaign=>inPicked(years,String(campaign.year)));
 }
 
 function updateCampaignOptions(){
@@ -294,24 +351,24 @@ function categoryFor(record,campaign){
 
 function filteredRecords(){
   const campaign=selectedCampaign();
-  const district=$("districtFilter").value;
-  const category=$("categoryFilter").value;
+  const district=districtPicked();
+  const category=picked("categoryFilter");
   const search=norm($("searchFilter").value);
   return state.records.filter(record=>{
     const currentCategory=categoryFor(record,campaign);
-    return (!district||norm(record.district)===district)&&
-      (!category||norm(currentCategory)===category)&&
+    return inPicked(district,norm(record.district))&&
+      inPicked(category,norm(currentCategory))&&
       (!search||norm([record.district,record.tehsil,record.uc,record.code].join(" ")).includes(search));
   });
 }
 
 function renderKpis(campaign){
-  const district=$("districtFilter").value;
-  const rows=state.records.filter(record=>!district||norm(record.district)===district);
+  const district=districtPicked();
+  const rows=state.records.filter(record=>inPicked(district,norm(record.district)));
   const total=rows.length;
   const counts=new Map(state.categories.map(category=>[category,0]));
   rows.forEach(record=>counts.set(categoryFor(record,campaign),(counts.get(categoryFor(record,campaign))||0)+1));
-  const totalNote=district?`of ${state.records.length} total South KP UCs`:`${state.records.length} total across South KP`;
+  const totalNote=district.length?`of ${state.records.length} total South KP UCs`:`${state.records.length} total across South KP`;
   const cards=[{label:"Total UCs",value:total,note:totalNote,color:"#1f4e79"}];
   state.categories.forEach(category=>{
     const count=counts.get(category)||0;
@@ -333,9 +390,9 @@ function buildChartOptions(horizontal){
 }
 
 function renderCharts(campaign){
-  const selectedDistrict=$("districtFilter").value;
+  const selectedDistrict=districtPicked();
   const campaigns=campaignsForSelectedYear();
-  const scoped=state.records.filter(record=>!selectedDistrict||norm(record.district)===selectedDistrict);
+  const scoped=state.records.filter(record=>inPicked(selectedDistrict,norm(record.district)));
   const datasets=state.categories.map(category=>({
     label:category,
     data:campaigns.map(item=>scoped.filter(record=>norm(categoryFor(record,item))===norm(category)).length),
@@ -348,7 +405,7 @@ function renderCharts(campaign){
     data:{labels:campaigns.map(item=>item.label),datasets},
     options:{...buildChartOptions(false),scales:{x:{stacked:true,ticks:{maxRotation:35,minRotation:25},grid:{display:false}},y:{stacked:true,beginAtZero:true,ticks:{precision:0},title:{display:true,text:"Number of UCs"}}}}
   });
-  const districtNames=selectedDistrict?state.districts.filter(name=>norm(name)===selectedDistrict):state.districts;
+  const districtNames=selectedDistrict.length?state.districts.filter(name=>selectedDistrict.includes(norm(name))):state.districts;
   const districtData=state.categories.map(category=>({
     label:category,
     data:districtNames.map(name=>state.records.filter(record=>norm(record.district)===norm(name)&&norm(categoryFor(record,campaign))===norm(category)).length),
@@ -361,8 +418,9 @@ function renderCharts(campaign){
     data:{labels:districtNames.map(districtLabel),datasets:districtData},
     options:{...buildChartOptions(true),indexAxis:"y",scales:{x:{stacked:true,beginAtZero:true,ticks:{precision:0},title:{display:true,text:"Number of UCs"}},y:{stacked:true,grid:{display:false}}}}
   });
-  const campaignScope=$("yearFilter").value?`${$("yearFilter").value} campaigns`:"All campaigns";
-  $("trendNote").textContent=selectedDistrict?`${campaignScope} · ${districtLabel(selectedDistrict)}`:`${campaignScope} · all South KP districts`;
+  const yearsPicked=picked("yearFilter");
+  const campaignScope=yearsPicked.length?`${yearsPicked.join(", ")} campaigns`:"All campaigns";
+  $("trendNote").textContent=selectedDistrict.length?`${campaignScope} · ${selectedDistrict.length===1?districtLabel(selectedDistrict[0]):selectedDistrict.length+" districts"}`:`${campaignScope} · all South KP districts`;
   $("districtNote").textContent=campaign.label;
 }
 
@@ -374,8 +432,8 @@ function recordForFeature(feature){
 function featureStyle(feature){
   const properties=feature.properties||{};
   const record=recordForFeature(feature);
-  const selectedDistrict=$("districtFilter").value;
-  const dim=selectedDistrict&&norm(properties.District)!==selectedDistrict;
+  const selectedDistrict=districtPicked();
+  const dim=selectedDistrict.length>0&&!selectedDistrict.includes(norm(properties.District));
   const category=record?categoryFor(record,selectedCampaign()):"";
   return {
     color:dim?"#b8c2ce":"#64748b",
@@ -396,8 +454,8 @@ function featureTooltip(feature,campaign=selectedCampaign()){
 function campaignFeatureStyle(feature,campaign){
   const properties=feature.properties||{};
   const record=recordForFeature(feature);
-  const selectedDistrict=$("districtFilter").value;
-  const dim=selectedDistrict&&norm(properties.District)!==selectedDistrict;
+  const selectedDistrict=districtPicked();
+  const dim=selectedDistrict.length>0&&!selectedDistrict.includes(norm(properties.District));
   const category=record?categoryFor(record,campaign):"";
   return {
     color:dim?"#b8c2ce":"#64748b",
@@ -440,7 +498,7 @@ function renderCampaignMaps(){
     const card=$(`[data-campaign-card="${campaign.key}"]`);
     if(card)card.classList.toggle("is-selected",!!selected&&campaign.key===selected.key);
   });
-  $("campaignMapNote").textContent=`${campaigns.length} campaign maps · ${$("yearFilter").value||"all years"}`;
+  $("campaignMapNote").textContent=`${campaigns.length} campaign maps · ${picked("yearFilter").join(", ")||"all years"}`;
   $("campaignMapLegend").innerHTML=state.categories.map(category=>`<span class="legend-item"><i class="legend-swatch" style="background:${categoryColor(category)}"></i>${escapeHtml(category)}</span>`).join("")+
     '<span class="legend-item"><i class="legend-swatch" style="background:#cbd5e1"></i>No sheet entry</span>';
 }
@@ -450,18 +508,18 @@ function renderMap(campaign,fitDistrict){
   state.geoLayer.setStyle(featureStyle);
   state.geoLayer.eachLayer(layer=>layer.setTooltipContent(featureTooltip(layer.feature)));
   if(fitDistrict){
-    const selected=$("districtFilter").value;
-    const features=selected?state.features.filter(feature=>norm(feature.properties.District)===selected):state.features;
+    const selected=districtPicked();
+    const features=selected.length?state.features.filter(feature=>selected.includes(norm(feature.properties.District))):state.features;
     if(features.length){
       const bounds=L.geoJSON(features).getBounds();
-      if(bounds.isValid())state.map.fitBounds(bounds,{padding:[16,16],maxZoom:selected?9:8});
+      if(bounds.isValid())state.map.fitBounds(bounds,{padding:[16,16],maxZoom:selected.length?9:8});
     }
   }
   $("mapTitle").textContent=`UC categories · ${campaign.label}`;
   const counts=new Map(state.categories.map(category=>[category,0]));
-  state.records.filter(record=>!$("districtFilter").value||norm(record.district)===$("districtFilter").value)
+  state.records.filter(record=>inPicked(districtPicked(),norm(record.district)))
     .forEach(record=>counts.set(categoryFor(record,campaign),(counts.get(categoryFor(record,campaign))||0)+1));
-  const mapOnlyCount=state.mapOnly.filter(feature=>!$("districtFilter").value||norm(feature.properties.District)===$("districtFilter").value).length;
+  const mapOnlyCount=state.mapOnly.filter(feature=>inPicked(districtPicked(),norm(feature.properties.District))).length;
   const items=state.categories.map(category=>`<span class="legend-item"><i class="legend-swatch" style="background:${categoryColor(category)}"></i>${escapeHtml(category)} (${counts.get(category)||0})</span>`);
   items.push(`<span class="legend-item"><i class="legend-swatch" style="background:#cbd5e1"></i>No sheet entry (${mapOnlyCount})</span>`);
   $("mapLegend").innerHTML=items.join("");
@@ -472,11 +530,11 @@ function renderMap(campaign,fitDistrict){
 
 function renderTable(campaign){
   const records=filteredRecords();
-  const district=$("districtFilter").value;
-  const category=$("categoryFilter").value;
+  const district=districtPicked();
+  const category=picked("categoryFilter");
   const available=state.records.filter(record=>
-    (!district||norm(record.district)===district)&&
-    (!category||norm(categoryFor(record,campaign))===category)
+    inPicked(district,norm(record.district))&&
+    inPicked(category,norm(categoryFor(record,campaign)))
   ).length;
   $("tableSummary").textContent=`Showing ${records.length.toLocaleString()} of ${available.toLocaleString()} matching UCs · ${campaign.label}`;
   if(!records.length){
@@ -563,11 +621,12 @@ async function loadCategoryWorkbook(XLSX){
 
 function populateFilters(){
   const years=[...new Set(state.campaigns.map(campaign=>campaign.year).filter(Number.isInteger))].sort((a,b)=>a-b);
-  $("yearFilter").innerHTML='<option value="">All years</option>'+years.map(year=>`<option value="${year}">${year}</option>`).join("");
+  $("yearFilter").innerHTML=years.map(year=>`<option value="${year}">${year}</option>`).join("");
   updateCampaignOptions();
-  $("districtFilter").innerHTML='<option value="">All South KP districts</option>'+state.districts.map(name=>`<option value="${escapeHtml(norm(name))}">${escapeHtml(districtLabel(name))}</option>`).join("");
-  $("categoryFilter").innerHTML='<option value="">All categories</option>'+state.categories.map(category=>`<option value="${escapeHtml(norm(category))}">${escapeHtml(category)}</option>`).join("");
+  $("districtFilter").innerHTML=state.districts.map(name=>`<option value="${escapeHtml(norm(name))}">${escapeHtml(districtLabel(name))}</option>`).join("");
+  $("categoryFilter").innerHTML=state.categories.map(category=>`<option value="${escapeHtml(norm(category))}">${escapeHtml(category)}</option>`).join("");
   ["yearFilter","campaignFilter","districtFilter","categoryFilter","searchFilter"].forEach(id=>$(id).disabled=false);
+  ["yearFilter","districtFilter","categoryFilter"].forEach(id=>msBuild($(id)));
   $("exportCsv").disabled=false;
 }
 
@@ -608,6 +667,7 @@ async function initialize(){
   }
 }
 
+["yearFilter","districtFilter","categoryFilter"].forEach(id=>msBuild($(id)));
 $("yearFilter").addEventListener("change",()=>{updateCampaignOptions();renderAll(false)});
 $("campaignFilter").addEventListener("change",()=>renderAll(false));
 $("campaignMaps").addEventListener("click",event=>{
