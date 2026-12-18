@@ -536,7 +536,8 @@ function orderedCampaigns(){
   const monthOrder = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
   const campaigns = [...new Set(S.rows.map(r => r[CONFIG.csvCols.campaign]).filter(Boolean))];
   const dateParts = name => {
-    const m = String(name).match(/\\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\\s\\-_/]*(\\d{2}|\\d{4})\\b/i);
+    // Recognizes campaign labels such as "SNID Sep 26", "SEP-2026", "September 2026".
+    const m = String(name).match(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\s\-_/]*(\d{2}|\d{4})\b/i);
     if (!m) return null;
     let year = Number(m[2]);
     if (year < 100) year += year >= 70 ? 1900 : 2000;
@@ -1203,7 +1204,7 @@ document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () =>
       refChildren: +r[c.refChildren] || 0, refChildrenCov: +r[c.refChildrenCov] || 0
     }));
 
-    S.allCampaigns = [...new Set(S.rows.map(r => r[c.campaign]))].filter(Boolean).sort();
+    S.allCampaigns = orderedCampaigns();
     const districts = new Map(S.rows.map(r => [norm(r[c.district]), r[c.district]]).filter(([key, name]) => key && name));
     S.dgeo.forEach(f => {
       const name = f.properties[CONFIG.shpCols.district];
