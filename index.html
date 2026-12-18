@@ -168,8 +168,8 @@
       <div class="card"><h3>District-wise Refusal Clusters: Reported vs Covered</h3><div class="chartbox"><canvas id="chRef"></canvas></div></div>
     </div>
     <div class="grid2">
-      <div class="card"><h3>Top 5 Districts with PMCs</h3><div class="chartbox"><canvas id="chTopPmc"></canvas></div></div>
-      <div class="card"><h3>Top 5 Districts with Refusal Clusters</h3><div class="chartbox"><canvas id="chTopRef"></canvas></div></div>
+      <div class="card"><h3>Top 10 Districts with PMCs</h3><div class="chartbox"><canvas id="chTopPmc"></canvas></div></div>
+      <div class="card"><h3>Top 10 Districts with Refusal Clusters</h3><div class="chartbox"><canvas id="chTopRef"></canvas></div></div>
     </div>
     <div class="card" style="margin-bottom:16px">
       <h3>Campaign-wise PMC Trend: Reported vs Covered</h3>
@@ -384,7 +384,7 @@ function drawBar(id, labels, datasets, horizontal){
         legend: { display: datasets.length > 1, position: "bottom", labels:{usePointStyle:true,padding:16} },
         datalabels: {
           color: "#17212B", anchor: "end", align: "end", clamp: true,
-          clip: false, display: horizontal||labels.length<=12,
+          clip: false, display: true,
           font: { size: 8, weight: "600" },
           formatter: value => fmt(value),
           rotation: !horizontal && labels.length > 18 ? -90 : 0
@@ -475,11 +475,11 @@ function renderCharts(dAgg){
     { label: "Refusal clusters covered",  data: byRef.map(r => r.refBrk), backgroundColor: "#7a62cc" }
   ]);
 
-  const t1 = byPmc.slice(0, 5);
+  const t1 = byPmc.slice(0, 10);
   drawBar("chTopPmc", t1.map(r => `${r.name} (${r.pmcPct}% covered)`),
     [{ label: "PMCs reported", data: t1.map(r => r.pmcRep), backgroundColor: "#4f6bed" }], true);
 
-  const t2 = byRef.slice(0, 5);
+  const t2 = byRef.slice(0, 10);
   drawBar("chTopRef", t2.map(r => `${r.name} (${r.refPct}% covered)`),
     [{ label: "Refusal clusters reported", data: t2.map(r => r.refRep), backgroundColor: "#e48a38" }], true);
   renderCampaignTrend();
