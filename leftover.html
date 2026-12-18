@@ -112,6 +112,18 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
   .site-sidebar .side-submenu button{justify-content:flex-start;gap:10px;padding:8px 10px}
   .site-sidebar details:not([open]) .side-submenu{display:none}
 }
+
+/* chart title bars: white background, black text */
+.panel-head-bar{background:#fff;border-bottom:1px solid var(--border)}
+.panel-head-bar h2{color:#000}
+.chart-export-btn{border:1px solid #9aa3b2;background:#fff;color:#000}
+.chart-export-btn:hover:not(:disabled){background:#eef1f6}
+/* table title bars keep the navy look */
+.panel-head-bar.tbl{background:var(--navy);border-bottom:0}
+.panel-head-bar.tbl h2{color:#fff}
+.table-export{display:flex;gap:6px;flex-wrap:wrap}
+.table-export-btn{font:600 11px "Segoe UI",system-ui,sans-serif;padding:4px 9px;border:1px solid rgba(255,255,255,.55);border-radius:6px;background:rgba(255,255,255,.12);color:#fff;cursor:pointer;white-space:nowrap}
+.table-export-btn:hover:not(:disabled){background:rgba(255,255,255,.25)}
 </style>
 <link rel="stylesheet" href="dashboard-theme.css">
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
@@ -380,12 +392,12 @@ Promise.all([
 function secHTML(s){const k=s.k;return `<section class="sec"><h3>${s.t}</h3>
 <div class="cards" id="${k}-cards"></div>
 <div class="two"><div class="panel"><h2>District and UC wise map</h2><div class="map" id="${k}-map"></div></div>
-<div class="panel"><h2>District wise summary</h2><div class="tw tall"><table id="${k}-tab"></table></div></div></div>
+<div class="panel"><div class="panel-head-bar tbl"><h2>District wise summary</h2><div class="table-export" data-table="${k}-tab"><button type="button" class="table-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="table-export-btn" data-format="xlsx">⇩ Excel</button></div></div><div class="tw tall"><table id="${k}-tab"></table></div></div></div>
 <div class="panel" style="margin-bottom:14px"><div class="panel-head-bar"><h2>Campaign-wise Status Trend</h2><div class="chart-export" data-chart="${k}-trend"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div><div class="box"><canvas id="${k}-trend"></canvas></div></div>
 <div class="panel" style="margin-bottom:14px"><div class="panel-head-bar"><h2>District-wise Reported, Resolved / Partially Resolved and Pending</h2><div class="chart-export" data-chart="${k}-dr"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div><div class="box" style="height:380px"><canvas id="${k}-dr"></canvas></div></div>
 <div class="three"><div class="panel"><div class="panel-head-bar"><h2>Status</h2><div class="chart-export" data-chart="${k}-st"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div><div class="box"><canvas id="${k}-st"></canvas></div></div>
 <div class="panel"><div class="panel-head-bar"><h2>District wise target, covered and still missed</h2><div class="chart-export" data-chart="${k}-ds"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div><div class="box" id="${k}-dbox"><canvas id="${k}-ds"></canvas></div></div></div>
-<div class="panel"><h2>Detailed list</h2><p class="repeat-help">UC repeats are counted across distinct campaigns in the full dataset, independent of the current filters. Cross-category badges flag UCs also listed under the other section.</p><div class="tw tall"><table id="${k}-det"></table></div></div></section>`}
+<div class="panel"><div class="panel-head-bar tbl"><h2>Detailed list</h2><div class="table-export" data-table="${k}-det"><button type="button" class="table-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="table-export-btn" data-format="xlsx">⇩ Excel</button></div></div><p class="repeat-help">UC repeats are counted across distinct campaigns in the full dataset, independent of the current filters. Cross-category badges flag UCs also listed under the other section.</p><div class="tw tall"><table id="${k}-det"></table></div></div></section>`}
 
 function mk(id,type,labels,ds,o={}){
   charts[id]&&charts[id].destroy();
@@ -795,6 +807,61 @@ async function exportExcel(){
     $('#exportPptBtn').disabled=false;
   }
 }
+</script>
+
+<script>
+/* Table export (CSV / Excel): exports exactly what is shown in the table right now. */
+(function(){
+  function cellText(c){return (c.innerText||c.textContent||'').replace(/\s+/g,' ').trim()}
+  function tableData(table){
+    const headRow=table.querySelector('thead tr');
+    const headers=headRow?[...headRow.cells].map(cellText):[];
+    const rows=[...table.querySelectorAll('tbody tr, tfoot tr')]
+      .filter(r=>!(r.cells.length===1&&r.cells[0].colSpan>1)&&!r.querySelector('.empty-state'))
+      .map(r=>[...r.cells].map(cellText));
+    return {headers,rows};
+  }
+  function toExcelValue(v){
+    if(/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(v)&&!/^-?0\d/.test(v))return Number(v.replace(/,/g,''));
+    return v;
+  }
+  function csvCellEsc(v){const s=v==null?'':String(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
+  function saveCSV(name,headers,rows){
+    const csv=[headers,...rows].map(r=>r.map(csvCellEsc).join(',')).join('\r\n');
+    const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  document.addEventListener('click',async e=>{
+    const btn=e.target.closest('.table-export-btn');
+    if(!btn)return;
+    const wrap=btn.closest('.table-export');
+    const table=document.getElementById(wrap.dataset.table);
+    if(!table){alert('Table not found.');return}
+    const data=tableData(table);
+    if(!data.rows.length){alert('No data to export for this table yet.');return}
+    const panel=btn.closest('.panel');
+    const sec=btn.closest('.sec');
+    const parts=[sec&&sec.querySelector('h3'),panel&&panel.querySelector('h2')].filter(Boolean).map(n=>n.textContent.trim());
+    const base=(parts.join('_')||wrap.dataset.table).replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,60);
+    const stamp=new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
+    const fileBase=base+'_'+stamp;
+    if(btn.dataset.format==='csv'){saveCSV(fileBase+'.csv',data.headers,data.rows);return}
+    const label=btn.textContent;
+    try{
+      btn.disabled=true;btn.textContent='...';
+      const XLSX=await loadXlsx();
+      const ws=XLSX.utils.aoa_to_sheet([data.headers,...data.rows.map(r=>r.map(toExcelValue))]);
+      const wb=XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb,ws,'Table data');
+      XLSX.writeFile(wb,fileBase+'.xlsx');
+    }catch(err){
+      console.error('Table export failed',err);
+      alert('Excel export failed: '+err.message);
+    }finally{btn.disabled=false;btn.textContent=label}
+  });
+})();
 </script>
 <script src="dashboard-export.js"></script>
 </body>
