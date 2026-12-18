@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/shpjs@4.0.4/dist/shp.min.js"></script>
 <style>
@@ -228,10 +229,30 @@ function renderKpis(rows){
 }
 function makeChart(id,type,data,options){
   destroyChart(id);
+  if(window.ChartDataLabels&&!makeChart.registered){Chart.register(ChartDataLabels);makeChart.registered=true}
   const chartOptions=options||{};
+  const donut=type==="doughnut",horizontal=chartOptions.indexAxis==="y";
+  const stacked=!!(chartOptions.scales&&chartOptions.scales.x&&chartOptions.scales.x.stacked);
+  const inside=donut||stacked;
+  const labels={
+    display:ctx=>Number(ctx.dataset.data[ctx.dataIndex])>0,
+    clip:false,
+    anchor:inside?"center":"end",
+    align:inside?"center":"end",
+    offset:inside?0:2,
+    color:ctx=>inside?(ctx.dataset.label==="Other / not stated"?"#243447":"#fff"):"#243447",
+    font:{weight:"700",size:11},
+    formatter:(value,ctx)=>{
+      if(!donut)return Number(value).toLocaleString();
+      const total=ctx.dataset.data.reduce((sum,item)=>sum+Number(item||0),0);
+      return `${Number(value).toLocaleString()} (${total?Math.round(value/total*100):0}%)`;
+    }
+  };
   state.charts[id]=new Chart($(id),{type,data,options:{
-    responsive:true,maintainAspectRatio:false,...chartOptions,
-    plugins:{legend:{position:"bottom",labels:{usePointStyle:true,padding:16}},tooltip:{mode:"index",intersect:false},...chartOptions.plugins},
+    responsive:true,maintainAspectRatio:false,
+    layout:{padding:{top:donut?0:20,right:horizontal&&!stacked?34:8}},
+    ...chartOptions,
+    plugins:{legend:{position:"bottom",labels:{usePointStyle:true,padding:16}},tooltip:{mode:"index",intersect:false},datalabels:labels,...chartOptions.plugins},
     datasets:{bar:{borderRadius:6,borderSkipped:false,maxBarThickness:38}}
   }});
 }
