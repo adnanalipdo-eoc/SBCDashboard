@@ -4,13 +4,30 @@
     southKp:"https://docs.google.com/spreadsheets/d/e/2PACX-1vS9YKOlcfGB2J7dd4Q1UzncP0UU-gOdeBOkmtPa3kiKslcQzDMgdBxnE3vRWk6JVQ/pub?output=xlsx",
     influencer:"https://docs.google.com/spreadsheets/d/e/2PACX-1vQ20ReitLDEfHdBdElE9rZ_2-ZscPcCsyZ9uZj5S_sXA5uX_UJ7jdJIOZ4T5E5ekizH_Vsua9-xYiL-/pub?output=csv&gid=0"
   };
-  const COLORS={navy:"0B3C49",blue:"2B8FA3",green:"2E9E83",orange:"F28C28",red:"D94B62",purple:"7C6FBF",teal:"117A8B",muted:"5F6B73",border:"DCE6E8",bg:"EEF5F6"};
+  /* Colors pulled straight from SBC-Dashboard-Template.pptx's theme (ppt/theme/theme1.xml)
+     so the exported PPTX matches the template's palette exactly. */
+  const COLORS={
+    navy:"17483F",     // dk2 — titles, KPI values, navy chart series
+    teal:"278579",     // accent1 — eyebrow labels, primary series
+    gold:"E0A526",     // accent2 — cover accents
+    green:"2E9E4F",     // accent3 — positive / resolved series
+    orange:"F28C28",    // accent4 — secondary series
+    maroon:"7A1F2B",    // accent5 — negative / pending series
+    blue:"118DFF",      // accent6 — extra series
+    muted:"5C6B68",     // body / caption text
+    border:"DCE5E2",    // card borders / gridlines
+    bg:"EEF4F2",        // light card fill (badges, alt table rows)
+    dark:"1B2A27",      // body text
+    coverLight:"CFE3DE",// light text on navy cover/closing
+    white:"FFFFFF"
+  };
   const MONTHS=["january","february","march","april","may","june","july","august","september","october","november","december"];
   const $=selector=>document.querySelector(selector);
   const norm=value=>String(value??"").trim().toLowerCase().replace(/[^a-z0-9]/g,"");
   const number=value=>{const parsed=Number(String(value??"").replace(/,/g,"").trim());return Number.isFinite(parsed)?parsed:0};
   const sum=(rows,key)=>rows.reduce((total,row)=>total+number(row[key]),0);
   const display=value=>Math.round(number(value)).toLocaleString("en-US");
+  const pctOf=(num,den)=>den?Math.round(number(num)/number(den)*100):0;
 
   /* ---------- FILTER SUPPORT ----------
      Export ab dashboard ke selected filters follow karta hai.
@@ -134,55 +151,104 @@
     return Date.UTC(year,month,1);
   }
 
-  const FONT="Calibri",HFONT="Cambria";
+  const FONT="Calibri";
 
-  function addHeader(slide,pptx,title,subtitle,page,total){
-    slide.background={color:"FFFFFF"};
-    slide.addText(title,{x:.55,y:.32,w:11.3,h:.58,fontFace:HFONT,fontSize:28,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
-    const note=filterNote();if(note)subtitle=`${subtitle}  |  Filters → ${note}`;
-    slide.addText(subtitle,{x:.55,y:.92,w:11.3,h:.32,fontFace:FONT,fontSize:13,color:COLORS.muted,margin:0,fit:"shrink"});
-    slide.addShape(pptx.ShapeType.ellipse,{x:12.33,y:.4,w:.42,h:.42,fill:{color:COLORS.orange},line:{color:COLORS.orange}});
-    slide.addText(`${page} / ${total}`,{x:11.78,y:7.08,w:1,h:.25,fontFace:FONT,fontSize:10,color:COLORS.muted,align:"right",margin:0});
-  }
+  /* ============================================================
+     TEMPLATE-MATCHING RENDER HELPERS
+     Mirrors SBC-Dashboard-Template.pptx: white rounded "cards" with a
+     thin border + soft shadow, a teal uppercase eyebrow label, a bold
+     navy page title, and a page-number footer on every content slide.
+     ============================================================ */
 
-  function addKpis(slide,pptx,cards,y=1.4){
-    const gap=.2,w=(12.23-gap*(cards.length-1))/cards.length,h=1.1;
-    cards.forEach((card,index)=>{
-      const x=.55+index*(w+gap);
-      slide.addShape(pptx.ShapeType.roundRect,{x,y,w,h,rectRadius:.1,fill:{color:COLORS.bg},line:{color:COLORS.bg}});
-      slide.addText(String(card.label).toUpperCase(),{x:x+.2,y:y+.1,w:w-.4,h:.24,fontFace:FONT,fontSize:11,bold:true,color:COLORS.muted,margin:0,fit:"shrink"});
-      slide.addText(String(card.value),{x:x+.2,y:y+.34,w:w-.4,h:.5,fontFace:FONT,fontSize:30,bold:true,color:card.color||COLORS.teal,margin:0,fit:"shrink"});
-      slide.addText(card.note||"",{x:x+.2,y:y+.82,w:w-.4,h:.22,fontFace:FONT,fontSize:10,color:COLORS.muted,margin:0,fit:"shrink"});
+  function card(slide,pptx,x,y,w,h,radius){
+    slide.addShape(pptx.ShapeType.roundRect,{
+      x,y,w,h,rectRadius:radius||.08,
+      fill:{color:COLORS.white},line:{color:COLORS.border,width:.75},
+      shadow:{type:"outer",color:"000000",opacity:.12,blur:4,offset:2,angle:90}
     });
   }
 
-  function addEditableChart(slide,pptx,type,title,labels,series,box,options){
+  function addPageChrome(slide,pptx,eyebrow,title,page,total){
+    slide.background={color:COLORS.white};
+    slide.addText(eyebrow.toUpperCase(),{x:.5,y:.3,w:9.5,h:.28,fontFace:FONT,fontSize:12,bold:true,color:COLORS.teal,charSpacing:2,margin:0});
+    slide.addText(title,{x:.5,y:.58,w:11.8,h:.72,fontFace:FONT,fontSize:26,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
+    const note=filterNote();
+    if(note)slide.addText(`Filters → ${note}`,{x:.5,y:1.28,w:11.8,h:.26,fontFace:FONT,fontSize:11,color:COLORS.muted,margin:0,fit:"shrink"});
+    slide.addText(`${page} / ${total}`,{x:12.0,y:7.02,w:.83,h:.3,fontFace:FONT,fontSize:10,color:COLORS.muted,align:"right",margin:0});
+  }
+
+  function addFooter(slide,text){
+    slide.addText(text,{x:.5,y:7.02,w:11,h:.3,fontFace:FONT,fontSize:10,color:COLORS.muted,margin:0,fit:"shrink"});
+  }
+
+  function addKpiRow(slide,pptx,cards,y){
+    const gap=.22,w=(12.3-gap*(cards.length-1))/cards.length,h=1.4;
+    cards.forEach((c,index)=>{
+      const x=.5+index*(w+gap);
+      card(slide,pptx,x,y,w,h,.09);
+      slide.addShape(pptx.ShapeType.ellipse,{x:x+.25,y:y+.26,w:.2,h:.2,fill:{color:c.color||COLORS.teal},line:{color:c.color||COLORS.teal}});
+      slide.addText(c.label,{x:x+.55,y:y+.16,w:w-.75,h:.4,fontFace:FONT,fontSize:12,color:COLORS.muted,margin:0,fit:"shrink"});
+      slide.addText(String(c.value),{x:x+.25,y:y+.52,w:w-.5,h:.55,fontFace:FONT,fontSize:32,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
+      slide.addText(c.note||"",{x:x+.25,y:y+1.07,w:w-.5,h:.28,fontFace:FONT,fontSize:11,color:COLORS.muted,margin:0,fit:"shrink"});
+    });
+  }
+
+  function addChartCard(slide,pptx,type,title,labels,series,box,options){
     const {horizontal,stacked,colors:customColors,...chartOptions}=options||{};
     const isBar=type===pptx.ChartType.bar,isDonut=type===pptx.ChartType.doughnut;
-    slide.addShape(pptx.ShapeType.roundRect,{x:box.x,y:box.y,w:box.w,h:box.h,rectRadius:.1,fill:{color:"F7FAFB"},line:{color:COLORS.border,width:1}});
-    slide.addText(title,{x:box.x+.25,y:box.y+.15,w:box.w-.5,h:.32,fontFace:FONT,fontSize:15,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
+    card(slide,pptx,box.x,box.y,box.w,box.h,.07);
+    slide.addText(title,{x:box.x+.25,y:box.y+.16,w:box.w-.5,h:.34,fontFace:FONT,fontSize:15,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
     const chartData=series.map(item=>({name:item.name,labels,values:item.values}));
     slide.addChart(type,chartData,{
-      x:box.x+.15,y:box.y+.55,w:box.w-.3,h:box.h-.7,
+      x:box.x+.15,y:box.y+.6,w:box.w-.3,h:box.h-.78,
       chartColors:customColors||series.map(item=>item.color),
-      showLegend:series.length>1||isDonut,legendPos:isDonut?"r":"b",legendFontFace:FONT,legendFontSize:11,legendColor:COLORS.muted,
-      catAxisLabelFontFace:FONT,catAxisLabelFontSize:10,catAxisLabelColor:"526171",
+      showLegend:series.length>1||isDonut,legendPos:isDonut?"r":"b",legendFontFace:FONT,legendFontSize:10,legendColor:COLORS.muted,
+      catAxisLabelFontFace:FONT,catAxisLabelFontSize:9,catAxisLabelColor:COLORS.muted,
       catAxisLineColor:COLORS.border,catAxisMajorTickMark:"none",
-      valAxisLabelFontFace:FONT,valAxisLabelFontSize:10,valAxisLabelColor:"526171",
+      valAxisLabelFontFace:FONT,valAxisLabelFontSize:9,valAxisLabelColor:COLORS.muted,
       valAxisMinVal:0,valAxisLineColor:COLORS.border,valAxisMajorTickMark:"none",
       valGridLine:{color:COLORS.border,size:.5,style:"solid"},catGridLine:{style:"none"},
-      showTitle:false,showValue:!isDonut,dataLabelFontFace:FONT,dataLabelFontSize:10,
-      dataLabelColor:stacked?"FFFFFF":"526171",dataLabelFormatCode:"#,##0;-#,##0;;",
-      ...(isBar?{barDir:horizontal?"bar":"col",barGrouping:stacked?"stacked":"clustered",barGapWidthPct:60,dataLabelPosition:stacked?"ctr":"outEnd"}:{}),
+      showTitle:false,showValue:!isDonut,dataLabelFontFace:FONT,dataLabelFontSize:9,
+      dataLabelColor:stacked?"FFFFFF":COLORS.muted,dataLabelFormatCode:"#,##0;-#,##0;;",
+      ...(isBar?{barDir:horizontal?"bar":"col",barGrouping:stacked?"stacked":"clustered",barGapWidthPct:55,dataLabelPosition:stacked?"ctr":"outEnd"}:{}),
       ...(isDonut?{holeSize:55,showPercent:true,dataLabelColor:"FFFFFF",dataLabelFontSize:11}:{}),
       ...(type===pptx.ChartType.line?{dataLabelPosition:"t",lineDataSymbolSize:7}:{}),
       ...chartOptions
     });
   }
 
-  function addFooter(slide,text){
-    slide.addText(text,{x:.55,y:7.08,w:11,h:.25,fontFace:FONT,fontSize:10,color:COLORS.muted,margin:0,fit:"shrink"});
+  function addTableCard(slide,pptx,title,headers,rows,box){
+    card(slide,pptx,box.x,box.y,box.w,box.h,.07);
+    if(title)slide.addText(title,{x:box.x+.25,y:box.y+.14,w:box.w-.5,h:.32,fontFace:FONT,fontSize:15,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
+    const top=box.y+(title?.55:.2);
+    const headRow=headers.map(h=>({text:h,options:{bold:true,color:"FFFFFF",fill:{color:COLORS.navy},fontFace:FONT,fontSize:10,align:"center",valign:"middle"}}));
+    const bodyRows=rows.map((r,ri)=>{
+      const isTotal=ri===rows.length-1&&/^total$/i.test(String(r[0]));
+      return r.map((cell,ci)=>({text:String(cell),options:{
+        fontFace:FONT,fontSize:10,bold:isTotal,
+        color:isTotal?COLORS.navy:COLORS.dark,
+        fill:{color:isTotal?COLORS.bg:(ri%2?COLORS.white:COLORS.bg)},
+        align:ci===0?"left":"center",valign:"middle"
+      }}));
+    });
+    slide.addTable([headRow,...bodyRows],{
+      x:box.x+.2,y:top,w:box.w-.4,h:box.h-(title?.75:.4),
+      fontFace:FONT,fontSize:10,border:{type:"solid",color:COLORS.border,pt:.5},
+      autoPage:false,valign:"middle"
+    });
   }
+
+  function addInsightCard(slide,pptx,x,y,w,h,label,value,note,color){
+    card(slide,pptx,x,y,w,h,.09);
+    slide.addShape(pptx.ShapeType.ellipse,{x:x+.25,y:y+.24,w:.2,h:.2,fill:{color:color||COLORS.orange},line:{color:color||COLORS.orange}});
+    slide.addText(label,{x:x+.55,y:y+.16,w:w-.75,h:.4,fontFace:FONT,fontSize:12,bold:true,color:COLORS.dark,margin:0,fit:"shrink"});
+    slide.addText(String(value),{x:x+.25,y:y+.56,w:w-.5,h:.5,fontFace:FONT,fontSize:22,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
+    slide.addText(note||"",{x:x+.25,y:y+1.06,w:w-.5,h:h-1.16,fontFace:FONT,fontSize:11,color:COLORS.muted,margin:0,fit:"shrink"});
+  }
+
+  /* ============================================================
+     DATA READERS (unchanged logic — same filters, same source parsing)
+     ============================================================ */
 
   function readDashboard(rows){
     resolveDistricts(rows.map(row=>row.district));resolveCampaigns(rows.map(row=>row.campaign));
@@ -226,6 +292,18 @@
       out.target+=row.target;out.coverage+=row.coverage;out.missed+=row.missed;out[row.status]++;
       return out;
     },{target:0,coverage:0,missed:0,Pending:0,Partial:0,Resolved:0,Other:0})};
+  }
+
+  // Leftover cases grouped by campaign, broken down by resolution status — feeds the
+  // "Campaign-wise status trend" slide.
+  function campaignStatusTrend(rows){
+    const map=new Map();
+    rows.forEach(row=>{
+      const key=String(row.campaign||"Unknown").trim()||"Unknown";
+      if(!map.has(key))map.set(key,{campaign:key,Pending:0,Partial:0,Resolved:0,Other:0});
+      map.get(key)[row.status]++;
+    });
+    return [...map.values()].sort((a,b)=>campaignOrder(a.campaign)-campaignOrder(b.campaign)||a.campaign.localeCompare(b.campaign));
   }
 
   function readLeftover(rows,fields,defaultCampaign){
@@ -280,7 +358,9 @@
       });
       return {campaign:campaign.label,...counts};
     });
-    return {rows,series,categories,headers:matrix[0].map(value=>String(value??"").trim())};
+    // campaignCols is kept alongside the existing fields so slide/table builders can look up
+    // which matrix column holds "the latest campaign" without re-deriving it.
+    return {rows,series,categories,headers:matrix[0].map(value=>String(value??"").trim()),campaignCols:campaigns};
   }
 
   function readInfluencer(parsed){
@@ -395,146 +475,302 @@
     return {campaign:name,unit:byUc?"UC":"District",items:[...map.values()].sort((a,b)=>a.district.localeCompare(b.district,undefined,{numeric:true}))};
   }
 
-  function addCover(pptx,data,total){
-    const slide=pptx.addSlide();slide.background={color:COLORS.navy};
-    slide.addText("SBC DASHBOARD  |  PROGRAMME INSIGHTS",{x:.8,y:.8,w:8,h:.3,fontFace:FONT,fontSize:13,bold:true,color:"7FB7BE",margin:0});
-    slide.addText("Campaign performance",{x:.8,y:1.7,w:10,h:1.0,fontFace:HFONT,fontSize:48,bold:true,color:"FFFFFF",margin:0,fit:"shrink"});
-    slide.addText("Coverage, leftover resolution, South KP categorization and influencer orientation",{x:.8,y:2.85,w:9,h:.8,fontFace:FONT,fontSize:20,color:"D6E7EA",margin:0,fit:"shrink"});
-    slide.addText(`Prepared ${new Date().toLocaleDateString()}  |  ${total} slides  |  Data refreshed at export${filterNote()?`  |  ${filterNote()}`:""}`,{x:.8,y:3.8,w:9,h:.35,fontFace:FONT,fontSize:14,color:"7FB7BE",margin:0});
-    slide.addShape(pptx.ShapeType.ellipse,{x:11.4,y:.8,w:1.1,h:1.1,fill:{color:COLORS.orange},line:{color:COLORS.orange}});
+  // UC categorisation counts per district for the latest campaign column — feeds the
+  // "Category count by district" chart on the SKP slide.
+  function skpByDistrict(skp){
+    const latestCol=skp.campaignCols[skp.campaignCols.length-1];
+    if(!latestCol)return [];
+    const map=new Map();
+    skp.rows.forEach(row=>{
+      const district=String(row[0]??"").trim();
+      if(!district)return;
+      if(!map.has(district))map.set(district,0);
+      const value=String(row[latestCol.index]??"").trim();
+      const category=skp.categories.find(item=>norm(item)===norm(value))||"Unassigned";
+      if(category!=="Unassigned")map.set(district,map.get(district)+1);
+    });
+    return [...map.entries()].map(([district,count])=>({district,count})).sort((a,b)=>b.count-a.count);
+  }
+
+  // Per-district influencer roster rollup (roster size, latest-campaign orientation,
+  // female count, refusal support) — feeds the influencer "District summary" table.
+  function influencerDistrictSummary(influencer){
+    const lastCampaign=influencer.campaigns[influencer.campaigns.length-1];
+    const map=new Map();
+    influencer.rows.forEach(row=>{
+      if(!map.has(row.district))map.set(row.district,{district:row.district,roster:0,oriented:0,female:0,refusal:0,refusals:0});
+      const g=map.get(row.district);
+      g.roster++;
+      if(lastCampaign&&/^oriented$/i.test(row.orientations[lastCampaign]||""))g.oriented++;
+      if(/^f(emale)?$/i.test(row.gender))g.female++;
+      if(/^yes$/i.test(row.refusal))g.refusal++;
+      g.refusals+=row.refusals;
+    });
+    return [...map.values()].sort((a,b)=>b.roster-a.roster);
+  }
+
+  /* ============================================================
+     SLIDE BUILDERS — one function per section of SBC-Dashboard-Template.pptx
+     ============================================================ */
+
+  function addCoverSlide(pptx,data,total){
+    const slide=pptx.addSlide();
+    slide.background={color:COLORS.navy};
+    slide.addShape(pptx.ShapeType.ellipse,{x:8.5,y:-1.2,w:5.2,h:5.2,fill:{color:"14423A"},line:{color:"14423A"}});
+    slide.addShape(pptx.ShapeType.ellipse,{x:11.1,y:4.9,w:2.4,h:2.4,fill:{color:COLORS.gold},line:{color:COLORS.gold}});
+    slide.addText("CAMPAIGN REPORT",{x:.8,y:1.75,w:8,h:.4,fontFace:FONT,fontSize:13,bold:true,color:COLORS.gold,charSpacing:2,margin:0});
+    slide.addText("SBC Dashboard Report",{x:.8,y:2.2,w:9.5,h:1.3,fontFace:FONT,fontSize:40,bold:true,color:"FFFFFF",margin:0,fit:"shrink"});
+    slide.addText("PMC coverage, refusal clusters, leftover, UC categorization and influencer orientation",{x:.8,y:3.6,w:8.5,h:.8,fontFace:FONT,fontSize:16,color:COLORS.coverLight,margin:0,fit:"shrink"});
+    const now=new Date();
+    slide.addText(`Campaign: ${filterNote()||"All Campaigns"}`,{x:.8,y:4.75,w:8,h:.35,fontFace:FONT,fontSize:13,color:"FFFFFF",margin:0,fit:"shrink"});
+    slide.addText(`Date: ${now.toLocaleDateString()}, Time: ${now.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}`,{x:.8,y:5.1,w:8,h:.3,fontFace:FONT,fontSize:12,color:COLORS.coverLight,margin:0});
+    slide.addText(`PEOC - KP  |  ${total} slides  |  Data refreshed at export`,{x:.8,y:5.45,w:8,h:.3,fontFace:FONT,fontSize:11,color:COLORS.coverLight,margin:0});
     const cards=[
       {label:"PMC / cluster rows",value:display(data.dashboard.rows.length)},
       {label:"Leftover cases",value:display(data.leftover.rows.length)},
       {label:"South KP UCs",value:display(data.skp.rows.length)},
       {label:"Influencers",value:display(data.influencer.rows.length)}
     ];
-    cards.forEach((card,index)=>{
-      const w=2.8,x=.8+index*(w+.2),y=5.0;
-      slide.addShape(pptx.ShapeType.roundRect,{x,y,w,h:1.5,rectRadius:.1,fill:{color:"134E5E"},line:{color:"134E5E"}});
-      slide.addText(card.value,{x:x+.25,y:y+.2,w:w-.5,h:.7,fontFace:FONT,fontSize:36,bold:true,color:"FFFFFF",margin:0,fit:"shrink"});
-      slide.addText(card.label,{x:x+.25,y:y+.95,w:w-.5,h:.3,fontFace:FONT,fontSize:13,color:"BFD7DB",margin:0,fit:"shrink"});
+    cards.forEach((c,index)=>{
+      const w=2.8,x=.8+index*(w+.2),y=6.1;
+      slide.addShape(pptx.ShapeType.roundRect,{x,y,w,h:1.1,rectRadius:.09,fill:{color:"0F352D"},line:{color:"0F352D"}});
+      slide.addText(c.value,{x:x+.2,y:y+.1,w:w-.4,h:.5,fontFace:FONT,fontSize:24,bold:true,color:"FFFFFF",margin:0,fit:"shrink"});
+      slide.addText(c.label,{x:x+.2,y:y+.65,w:w-.4,h:.35,fontFace:FONT,fontSize:11,color:COLORS.coverLight,margin:0,fit:"shrink"});
     });
   }
 
-  function addDashboardSlides(pptx,data,total,page){
-    const series=data.dashboard.series,totals=data.dashboard.totals;
-    const pctOf=(a,b)=>b?Math.round(a/b*100):0;
-    const trend=series.length>1?pptx.ChartType.line:pptx.ChartType.bar;
-    const left={x:.55,y:2.7,w:6.0,h:4.3},right={x:6.78,y:2.7,w:6.0,h:4.3},full={x:.55,y:1.4,w:12.23,h:5.6};
+  function addOverviewSlide(pptx,total,page){
+    const slide=pptx.addSlide();
+    slide.background={color:COLORS.white};
+    slide.addText("OVERVIEW",{x:.5,y:.3,w:9,h:.28,fontFace:FONT,fontSize:12,bold:true,color:COLORS.teal,charSpacing:2,margin:0});
+    slide.addText("What this report covers",{x:.5,y:.58,w:11.8,h:.72,fontFace:FONT,fontSize:26,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
+    slide.addText(`${page} / ${total}`,{x:12.0,y:7.02,w:.83,h:.3,fontFace:FONT,fontSize:10,color:COLORS.muted,align:"right",margin:0});
+    const sections=[
+      {n:"01",title:"PMC and Refusal Clusters",desc:"Campaign-wise PMC coverage and refusal cluster monitoring"},
+      {n:"02",title:"Leftover",desc:"Boycotts, security and other reasons during the intra-campaign phase"},
+      {n:"03",title:"SKP UC Categorization",desc:"Campaign-wise Union Council categories across South KP"},
+      {n:"04",title:"Influencer Orientation",desc:"Orientation progress, influencer profile and community support across KP"}
+    ];
+    const w=6.06,h=2.35,gap=.2;
+    sections.forEach((s,i)=>{
+      const col=i%2,row=Math.floor(i/2);
+      const x=.5+col*(w+gap),y=1.6+row*(h+gap);
+      card(slide,pptx,x,y,w,h,.07);
+      slide.addShape(pptx.ShapeType.ellipse,{x:x+.35,y:y+.42,w:.95,h:.95,fill:{color:COLORS.bg},line:{color:COLORS.bg}});
+      slide.addText(s.n,{x:x+.35,y:y+.42,w:.95,h:.95,fontFace:FONT,fontSize:22,bold:true,color:COLORS.teal,align:"center",valign:"middle",margin:0});
+      slide.addText(s.title,{x:x+1.5,y:y+.42,w:w-1.8,h:.6,fontFace:FONT,fontSize:18,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
+      slide.addText(s.desc,{x:x+1.5,y:y+1.02,w:w-1.8,h:1.0,fontFace:FONT,fontSize:12,color:COLORS.muted,margin:0,fit:"shrink"});
+    });
+  }
+
+  function addPmcSlides(pptx,data,total,page){
+    const dash=data.dashboard;
+    const latest=dash.series[dash.series.length-1]||{pmcRep:0,pmcCov:0,refRep:0,refCov:0};
+    const districtsCount=new Set(dash.rows.map(r=>String(r.district||"").trim()).filter(Boolean)).size;
+    const dist=districtTotals(dash);
+    const unit=dist.unit,unitLow=unit.toLowerCase();
+
+    // --- Slide 1: KPIs + district chart + top-5 chart ---
     let slide=pptx.addSlide();
-    addHeader(slide,pptx,"PMC and Refusal Clusters","Campaign totals across the dashboard dataset",page,total);
-    addKpis(slide,pptx,[
-      {label:"PMCs reported",value:display(totals.pmcRep),color:COLORS.teal},
-      {label:"PMCs covered",value:display(totals.pmcCov),note:`${pctOf(totals.pmcCov,totals.pmcRep)}% coverage`,color:COLORS.green},
-      {label:"Refusal clusters",value:display(totals.refRep),color:COLORS.orange},
-      {label:"Clusters covered",value:display(totals.refCov),note:`${pctOf(totals.refCov,totals.refRep)}% coverage`,color:COLORS.red}
-    ]);
-    const labels=series.map(item=>item.campaign);
-    addEditableChart(slide,pptx,trend,"PMC reported vs covered",labels,[
-      {name:"Reported",values:series.map(item=>item.pmcRep),color:COLORS.teal},
-      {name:"Covered",values:series.map(item=>item.pmcCov),color:COLORS.orange}
-    ],left,{});
-    addEditableChart(slide,pptx,trend,"Refusal clusters reported vs covered",labels,[
-      {name:"Reported",values:series.map(item=>item.refRep),color:COLORS.teal},
-      {name:"Covered",values:series.map(item=>item.refCov),color:COLORS.orange}
-    ],right,{});
-    addFooter(slide,`Includes ${display(data.dashboard.rows.length)} district / UC campaign records and ${display(totals.children)} children reported.`);
+    addPageChrome(slide,pptx,"PMC and Refusal Clusters","PMC coverage across districts",page,total);
+    addKpiRow(slide,pptx,[
+      {label:"# of PMCs",value:display(latest.pmcRep),note:"Reported this campaign",color:COLORS.teal},
+      {label:"PMCs covered",value:display(latest.pmcCov),note:`${pctOf(latest.pmcCov,latest.pmcRep)}% coverage`,color:COLORS.green},
+      {label:"Refusal clusters reported",value:display(latest.refRep),note:`Across ${districtsCount} districts`,color:COLORS.orange},
+      {label:"Refusal clusters covered",value:display(latest.refCov),note:`${pctOf(latest.refCov,latest.refRep)}% coverage`,color:COLORS.maroon}
+    ],1.5);
+    addChartCard(slide,pptx,pptx.ChartType.bar,`${unit}-wise PMCs: Reported vs Covered`,dist.items.map(i=>i.district),[
+      {name:"Reported",values:dist.items.map(i=>i.pmcRep),color:COLORS.teal},
+      {name:"Covered",values:dist.items.map(i=>i.pmcCov),color:COLORS.orange}
+    ],{x:.5,y:3.05,w:7.5,h:3.75},{});
+    const top5Pmc=[...dist.items].sort((a,b)=>b.pmcRep-a.pmcRep).slice(0,5).reverse();
+    addChartCard(slide,pptx,pptx.ChartType.bar,`Top 5 ${unitLow}s with PMCs`,top5Pmc.map(i=>i.district),[
+      {name:"PMCs",values:top5Pmc.map(i=>i.pmcRep),color:COLORS.teal}
+    ],{x:8.15,y:3.05,w:4.65,h:3.75},{horizontal:true});
 
-    const dist=districtTotals(data.dashboard),names=dist.items.map(item=>item.district);
-    const unit=dist.unit,unitLow=unit==="UC"?"UC":"district";
-    const rot=names.length>12?{catAxisLabelRotate:-45}:{};
+    // --- Slide 2: refusal-cluster top-5 chart + full district table ---
     slide=pptx.addSlide();
-    addHeader(slide,pptx,`${unit}-wise PMCs`,`Reported vs covered | ${dist.campaign||"latest campaign"}`,page+1,total);
-    addEditableChart(slide,pptx,pptx.ChartType.bar,`PMCs by ${unitLow}`,names,[
-      {name:"Reported",values:dist.items.map(item=>item.pmcRep),color:COLORS.teal},
-      {name:"Covered",values:dist.items.map(item=>item.pmcCov),color:COLORS.orange}
-    ],full,rot);
+    addPageChrome(slide,pptx,"PMC and Refusal Clusters","Refusal clusters: reported vs covered",page+1,total);
+    const top5Ref=[...dist.items].sort((a,b)=>b.refRep-a.refRep).slice(0,5).reverse();
+    addChartCard(slide,pptx,pptx.ChartType.bar,`Top 5 ${unitLow}s with refusal clusters`,top5Ref.map(i=>i.district),[
+      {name:"Refusal clusters",values:top5Ref.map(i=>i.refRep),color:COLORS.orange}
+    ],{x:.5,y:1.5,w:6.0,h:5.3},{horizontal:true});
+    const sortedByRef=[...dist.items].sort((a,b)=>b.refRep-a.refRep);
+    const tableRows=sortedByRef.map(i=>[i.district,display(i.refRep),display(i.refCov),`${pctOf(i.refCov,i.refRep)}%`]);
+    const totalsRow=["Total",display(sum(dist.items,"refRep")),display(sum(dist.items,"refCov")),`${pctOf(sum(dist.items,"refCov"),sum(dist.items,"refRep"))}%`];
+    addTableCard(slide,pptx,`${unit}-wise refusal clusters`,[unit,"Reported","Covered","Coverage"],[...tableRows,totalsRow],{x:6.7,y:1.5,w:6.1,h:5.3});
+
+    // --- Slide 3: concentration chart + insight cards (replaces the static template map) ---
     slide=pptx.addSlide();
-    addHeader(slide,pptx,`${unit}-wise Refusal Clusters`,`Reported vs covered | ${dist.campaign||"latest campaign"}`,page+2,total);
-    addEditableChart(slide,pptx,pptx.ChartType.bar,`Refusal clusters by ${unitLow}`,names,[
-      {name:"Reported",values:dist.items.map(item=>item.refRep),color:COLORS.orange},
-      {name:"Covered",values:dist.items.map(item=>item.refCov),color:COLORS.teal}
-    ],full,rot);
-    const top=key=>[...dist.items].sort((a,b)=>b[key]-a[key]).slice(0,5).reverse();
-    const topPmc=top("pmcRep"),topRef=top("refRep");
-    slide=pptx.addSlide();
-    addHeader(slide,pptx,`Top 5 ${unit}s`,`By PMCs and by refusal clusters | ${dist.campaign||"latest campaign"}`,page+3,total);
-    addEditableChart(slide,pptx,pptx.ChartType.bar,`Top 5 ${unitLow}s: PMCs`,topPmc.map(item=>item.district),[
-      {name:"PMCs",values:topPmc.map(item=>item.pmcRep),color:COLORS.teal}
-    ],{x:.55,y:1.4,w:6.0,h:5.6},{horizontal:true});
-    addEditableChart(slide,pptx,pptx.ChartType.bar,`Top 5 ${unitLow}s: refusal clusters`,topRef.map(item=>item.district),[
-      {name:"Refusal clusters",values:topRef.map(item=>item.refRep),color:COLORS.orange}
-    ],{x:6.78,y:1.4,w:6.0,h:5.6},{horizontal:true});
+    addPageChrome(slide,pptx,"PMC and Refusal Clusters",`${unit} and UC-wise concentration`,page+2,total);
+    const topConc=[...dist.items].sort((a,b)=>b.pmcRep-a.pmcRep).slice(0,10).reverse();
+    addChartCard(slide,pptx,pptx.ChartType.bar,`${unit}-wise PMC concentration (top 10)`,topConc.map(i=>i.district),[
+      {name:"PMCs reported",values:topConc.map(i=>i.pmcRep),color:COLORS.teal}
+    ],{x:.5,y:1.5,w:7.5,h:5.3},{horizontal:true});
+    const highest=[...dist.items].sort((a,b)=>b.pmcRep-a.pmcRep)[0];
+    const coveredItems=dist.items.filter(i=>i.pmcRep>0);
+    const lowest=coveredItems.length?[...coveredItems].sort((a,b)=>(a.pmcCov/a.pmcRep)-(b.pmcCov/b.pmcRep))[0]:null;
+    addInsightCard(slide,pptx,8.15,1.5,4.65,1.6,"Highest PMC burden",highest?highest.district:"-",highest?`${display(highest.pmcRep)} PMCs reported`:"",COLORS.orange);
+    addInsightCard(slide,pptx,8.15,3.25,4.65,1.6,"Lowest coverage",lowest?lowest.district:"-",lowest?`${pctOf(lowest.pmcCov,lowest.pmcRep)}% of PMCs covered`:"",COLORS.maroon);
+    addInsightCard(slide,pptx,8.15,5.0,4.65,1.8,`${unit}s reporting PMCs`,display(dist.items.length),`Across ${districtsCount} districts`,COLORS.teal);
   }
 
-  function addLeftoverSlide(pptx,data,total,page){
-    const slide=pptx.addSlide(),leftover=data.leftover,totals=leftover.totals;
-    addHeader(slide,pptx,"Leftover","Boycotts, security and other reasons | status, targets and coverage",page,total);
-    addKpis(slide,pptx,[
-      {label:"Cases",value:display(leftover.rows.length),color:COLORS.navy},
-      {label:"Pending",value:display(totals.Pending),color:COLORS.red},
-      {label:"Target",value:display(totals.target),color:COLORS.orange},
-      {label:"Coverage",value:display(totals.coverage),note:`${totals.target?Math.round(totals.coverage/totals.target*100):0}% of target`,color:COLORS.green}
-    ]);
-    const labels=leftover.groups.map(item=>item.reason);
-    addEditableChart(slide,pptx,pptx.ChartType.bar,"Case status by reason",labels,[
-      {name:"Pending",values:leftover.groups.map(item=>item.Pending),color:COLORS.red},
-      {name:"Partial",values:leftover.groups.map(item=>item.Partial),color:COLORS.orange},
-      {name:"Resolved",values:leftover.groups.map(item=>item.Resolved),color:COLORS.green}
-    ],{x:.55,y:2.7,w:6.0,h:4.3},{stacked:true});
-    addEditableChart(slide,pptx,pptx.ChartType.bar,"Target vs coverage by reason",labels,[
-      {name:"Target",values:leftover.groups.map(item=>item.target),color:COLORS.teal},
-      {name:"Coverage",values:leftover.groups.map(item=>item.coverage),color:COLORS.orange}
-    ],{x:6.78,y:2.7,w:6.0,h:4.3},{});
-    addFooter(slide,`Summarizes ${display(leftover.rows.length)} source records across Boycott, Security, HR and Other.`);
+  function addLeftoverSlides(pptx,data,total,page){
+    const leftover=data.leftover,totals=leftover.totals;
+    const reasonCard=key=>leftover.groups.find(g=>g.reason===key)||{Pending:0,Partial:0,Resolved:0,Other:0,target:0,coverage:0,missed:0};
+    const boycott=reasonCard("Boycott"),security=reasonCard("Security"),hr=reasonCard("HR"),other=reasonCard("Other");
+    const othersHr={
+      Pending:hr.Pending+other.Pending,Partial:hr.Partial+other.Partial,Resolved:hr.Resolved+other.Resolved,Other:hr.Other+other.Other,
+      target:hr.target+other.target,coverage:hr.coverage+other.coverage,missed:hr.missed+other.missed
+    };
+    const reportedOf=g=>g.Pending+g.Partial+g.Resolved+g.Other;
+
+    // --- Slide 1: three reason cards + status donut + reason-in-detail chart ---
+    let slide=pptx.addSlide();
+    addPageChrome(slide,pptx,"Leftover","Leftover due to boycotts, security and others",page,total);
+    const reasonBlocks=[
+      {title:"Leftover due to Boycott",countLabel:"Reported boycotts",g:boycott,color:COLORS.maroon},
+      {title:"Leftover due to Security",countLabel:"Reported security cases",g:security,color:COLORS.orange},
+      {title:"Leftover due to Others and HR",countLabel:"Reported cases",g:othersHr,color:COLORS.teal}
+    ];
+    const cw=3.9,cgap=.22;
+    reasonBlocks.forEach((b,i)=>{
+      const x=.5+i*(cw+cgap),y=1.5,h=2.0;
+      card(slide,pptx,x,y,cw,h,.07);
+      slide.addText(b.title,{x:x+.25,y:y+.14,w:cw-.5,h:.35,fontFace:FONT,fontSize:13,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
+      slide.addText(display(reportedOf(b.g)),{x:x+.25,y:y+.5,w:1.4,h:.6,fontFace:FONT,fontSize:28,bold:true,color:b.color,margin:0,fit:"shrink"});
+      slide.addText(b.countLabel,{x:x+1.7,y:y+.68,w:cw-1.9,h:.45,fontFace:FONT,fontSize:11,color:COLORS.muted,margin:0,fit:"shrink"});
+      const statuses=[["Resolved",b.g.Resolved],["Partial",b.g.Partial],["Not resolved",b.g.Pending+b.g.Other]];
+      const statW=(cw-.5)/3;
+      statuses.forEach((s,si)=>{
+        const sx=x+.25+si*statW;
+        slide.addText(display(s[1]),{x:sx,y:y+1.18,w:statW-.08,h:.32,fontFace:FONT,fontSize:16,bold:true,color:COLORS.navy,margin:0});
+        slide.addText(s[0],{x:sx,y:y+1.5,w:statW-.08,h:.25,fontFace:FONT,fontSize:9.5,color:COLORS.muted,margin:0,fit:"shrink"});
+      });
+      slide.addText(`Target ${display(b.g.target)}  |  Covered ${display(b.g.coverage)}  |  Still missed ${display(b.g.missed)}`,{x:x+.25,y:y+1.78,w:cw-.5,h:.3,fontFace:FONT,fontSize:9,color:COLORS.muted,margin:0,fit:"shrink"});
+    });
+    addChartCard(slide,pptx,pptx.ChartType.doughnut,"Status",["Pending","Partial","Resolved"],[
+      {name:"Cases",values:[totals.Pending,totals.Partial,totals.Resolved]}
+    ],{x:.5,y:3.75,w:3.9,h:3.05},{colors:[COLORS.maroon,COLORS.orange,COLORS.green]});
+    const labels=leftover.groups.map(g=>g.reason);
+    addChartCard(slide,pptx,pptx.ChartType.bar,"Reason in detail",labels,[
+      {name:"Pending",values:leftover.groups.map(g=>g.Pending),color:COLORS.maroon},
+      {name:"Partial",values:leftover.groups.map(g=>g.Partial),color:COLORS.orange},
+      {name:"Resolved",values:leftover.groups.map(g=>g.Resolved),color:COLORS.green}
+    ],{x:4.6,y:3.75,w:8.2,h:3.05},{stacked:true});
+
+    // --- Slide 2: pending boycott detail table ---
+    slide=pptx.addSlide();
+    addPageChrome(slide,pptx,"Leftover","Pending boycotts: details",page+1,total);
+    const pending=leftover.rows.filter(r=>r.reason==="Boycott"&&r.status!=="Resolved").sort((a,b)=>b.missed-a.missed).slice(0,14);
+    const rows=pending.map(r=>[r.district,r.campaign||"-",r.status,display(r.target),display(r.coverage),display(r.missed)]);
+    addTableCard(slide,pptx,"",["District","Campaign","Status","Target","Covered","Leftover"],
+      rows.length?rows:[["No unresolved boycott cases for the selected filters","-","-","-","-","-"]],
+      {x:.5,y:1.5,w:12.3,h:5.3});
+
+    // --- Slide 3: campaign-wise status trend + data-driven callouts ---
+    slide=pptx.addSlide();
+    addPageChrome(slide,pptx,"Leftover","Campaign-wise status trend",page+2,total);
+    const trend=campaignStatusTrend(leftover.rows);
+    addChartCard(slide,pptx,pptx.ChartType.bar,"Campaign-wise Status Trend",trend.map(t=>t.campaign),[
+      {name:"Pending",values:trend.map(t=>t.Pending),color:COLORS.maroon},
+      {name:"Partial",values:trend.map(t=>t.Partial),color:COLORS.orange},
+      {name:"Resolved",values:trend.map(t=>t.Resolved),color:COLORS.green}
+    ],{x:.5,y:1.5,w:12.3,h:4.1},{stacked:true});
+    const biggest=["Pending","Partial","Resolved"].map(k=>({k,v:totals[k]})).sort((a,b)=>b.v-a.v)[0];
+    const latestTrend=trend[trend.length-1];
+    addInsightCard(slide,pptx,.5,5.75,3.9,1.1,`${biggest.k} is the largest group`,display(biggest.v),"across all recorded cases",COLORS.teal);
+    addInsightCard(slide,pptx,4.6,5.75,3.9,1.1,"Pending in latest campaign",display(latestTrend?latestTrend.Pending:0),latestTrend?latestTrend.campaign:"-",COLORS.maroon);
+    addInsightCard(slide,pptx,8.7,5.75,4.1,1.1,"Partial resolutions",display(totals.Partial),"cases only partly resolved",COLORS.orange);
   }
 
-  function addSouthKpSlide(pptx,data,total,page){
-    const slide=pptx.addSlide(),skp=data.skp,latest=skp.series[skp.series.length-1];
-    addHeader(slide,pptx,"SKP UC Categorization","Category distribution across South KP campaigns",page,total);
-    addKpis(slide,pptx,[
-      {label:"Total UCs",value:display(skp.rows.length),color:COLORS.navy},
-      {label:"Campaigns",value:display(skp.series.length),color:COLORS.teal},
-      {label:"Latest campaign",value:latest?latest.campaign:"-",color:COLORS.purple},
-      {label:"Latest categorized",value:display(latest?skp.categories.filter(category=>category!=="Unassigned").reduce((n,category)=>n+latest[category],0):0),color:COLORS.green}
-    ]);
-    addEditableChart(slide,pptx,pptx.ChartType.bar,"UC category counts by campaign",skp.series.map(item=>item.campaign),
-      skp.categories.map((category,index)=>({name:category,values:skp.series.map(item=>item[category]),color:[COLORS.green,"343A40",COLORS.orange,COLORS.purple,"ADB5BD"][index]})),
-      {x:.55,y:2.7,w:12.23,h:4.3},{stacked:true});
+  function addSkpSlide(pptx,data,total,page){
+    const skp=data.skp;
+    const slide=pptx.addSlide();
+    addPageChrome(slide,pptx,"SKP UC Categorization","UC categories across campaigns",page,total);
+    addChartCard(slide,pptx,pptx.ChartType.bar,"Stacked UC counts: all campaigns",skp.series.map(i=>i.campaign),
+      skp.categories.map((cat,idx)=>({name:cat,values:skp.series.map(i=>i[cat]),color:[COLORS.green,COLORS.navy,COLORS.orange,COLORS.teal,COLORS.border][idx]})),
+      {x:.5,y:1.5,w:7.4,h:5.3},{stacked:true});
+    const byDistrict=skpByDistrict(skp).slice(0,10);
+    addChartCard(slide,pptx,pptx.ChartType.bar,"Categorized UCs by district (latest campaign)",byDistrict.map(d=>d.district),[
+      {name:"Categorized UCs",values:byDistrict.map(d=>d.count),color:COLORS.teal}
+    ],{x:8.1,y:1.5,w:4.7,h:5.3},{horizontal:true});
     addFooter(slide,`Campaign category values are summarized from ${display(skp.rows.length)} union council rows.`);
   }
 
-  function addInfluencerSlides(pptx,data,total,page){
-    const slide=pptx.addSlide(),influencer=data.influencer,last=influencer.campaigns.length-1;
+  function addInfluencerContentSlides(pptx,data,total,page){
+    const influencer=data.influencer,last=influencer.campaigns.length-1;
     const oriented=influencer.oriented[last]||0;
-    addHeader(slide,pptx,"Influencer Orientation","Orientation progress, influencer profile and community support",page,total);
-    addKpis(slide,pptx,[
-      {label:"Influencer roster",value:display(influencer.rows.length),color:COLORS.navy},
-      {label:"Oriented | latest campaign",value:display(oriented),note:influencer.campaigns[last]||"",color:COLORS.green},
-      {label:"Refusal support: yes",value:display(influencer.refusalYes),color:COLORS.orange},
-      {label:"Refusals covered",value:display(influencer.refusals),color:COLORS.teal}
-    ]);
-    addEditableChart(slide,pptx,pptx.ChartType.bar,"Oriented influencers by campaign",influencer.campaigns,[
-      {name:"Oriented",values:influencer.oriented,color:COLORS.teal}
-    ],{x:.55,y:2.7,w:6.0,h:4.3},{});
-    addEditableChart(slide,pptx,pptx.ChartType.doughnut,"Influencers by gender",influencer.gender.map(item=>item[0]),[
-      {name:"Influencers",values:influencer.gender.map(item=>item[1]),color:COLORS.teal}
-    ],{x:6.78,y:2.7,w:6.0,h:4.3},{colors:[COLORS.teal,COLORS.orange,"ADB5BD"]});
-    addFooter(slide,"Aggregated analysis only. Names, phone numbers and addresses are not included.");
+    const districtsCount=new Set(influencer.rows.map(r=>r.district)).size;
+    const femaleCount=influencer.rows.filter(r=>/^f(emale)?$/i.test(r.gender)).length;
 
-    const profile=pptx.addSlide();
-    addHeader(profile,pptx,"Influencer Profile and Support","Occupation mix and reported community support",page+1,total);
-    const occupation=influencer.occupations.slice(0,10).reverse();
-    addEditableChart(profile,pptx,pptx.ChartType.bar,"Top influencer types / occupations",occupation.map(item=>item[0]),[
-      {name:"Influencers",values:occupation.map(item=>item[1]),color:COLORS.orange}
-    ],{x:.55,y:1.4,w:6.0,h:5.6},{horizontal:true});
-    const support=influencer.support;
-    addEditableChart(profile,pptx,pptx.ChartType.bar,"Reported community support",support.map(item=>item.label),[
-      {name:"Yes",values:support.map(item=>item.yes),color:COLORS.teal},
-      {name:"No",values:support.map(item=>item.no),color:COLORS.orange},
-      {name:"Other / not stated",values:support.map(item=>item.other),color:"ADB5BD"}
-    ],{x:6.78,y:1.4,w:6.0,h:5.6},{stacked:true});
-    addFooter(profile,"Counts of source records; blank and N/A responses are grouped as other / not stated.");
+    let slide=pptx.addSlide();
+    addPageChrome(slide,pptx,"Influencer Orientation","Orientation progress and influencer profile",page,total);
+    addKpiRow(slide,pptx,[
+      {label:"Influencers on roster",value:display(influencer.rows.length),note:`Across ${districtsCount} districts`,color:COLORS.teal},
+      {label:"Oriented",value:display(oriented),note:`${pctOf(oriented,influencer.rows.length)}% of roster`,color:COLORS.green},
+      {label:"Female influencers",value:display(femaleCount),note:`${pctOf(femaleCount,influencer.rows.length)}% of roster`,color:COLORS.orange},
+      {label:"Refusal support",value:display(influencer.refusalYes),note:`${pctOf(influencer.refusalYes,influencer.rows.length)}% of roster`,color:COLORS.maroon}
+    ],1.5);
+    addChartCard(slide,pptx,pptx.ChartType.doughnut,"Influencers by gender",influencer.gender.map(g=>g[0]),[
+      {name:"Influencers",values:influencer.gender.map(g=>g[1])}
+    ],{x:.5,y:3.05,w:4.6,h:3.75},{colors:[COLORS.teal,COLORS.orange,COLORS.border]});
+    const occ=influencer.occupations.slice(0,8).reverse();
+    addChartCard(slide,pptx,pptx.ChartType.bar,"Top influencer types / occupations",occ.map(o=>o[0]),[
+      {name:"Influencers",values:occ.map(o=>o[1]),color:COLORS.orange}
+    ],{x:5.3,y:3.05,w:7.5,h:3.75},{horizontal:true});
+
+    slide=pptx.addSlide();
+    addPageChrome(slide,pptx,"Influencer Orientation","District summary",page+1,total);
+    const districts=influencerDistrictSummary(influencer).slice(0,12);
+    const rows=districts.map(d=>[d.district,display(d.roster),display(d.oriented),display(d.female),display(d.refusal),display(d.refusals)]);
+    const totalsRow=["Total",display(sum(districts,"roster")),display(sum(districts,"oriented")),display(sum(districts,"female")),display(sum(districts,"refusal")),display(sum(districts,"refusals"))];
+    addTableCard(slide,pptx,"",["District","Roster","Oriented","Female","Refusal support","Refusals covered"],[...rows,totalsRow],{x:.5,y:1.5,w:12.3,h:5.3});
+  }
+
+  function addSummarySlide(pptx,data,total,page){
+    const slide=pptx.addSlide();
+    addPageChrome(slide,pptx,"Summary","Key takeaways and next steps",page,total);
+    const dash=data.dashboard,latest=dash.series[dash.series.length-1]||{pmcRep:0,pmcCov:0};
+    const pctCov=pctOf(latest.pmcCov,latest.pmcRep);
+    const dist=districtTotals(dash);
+    const topTwo=[...dist.items].sort((a,b)=>b.pmcRep-a.pmcRep).slice(0,2).map(i=>i.district).join(" and ");
+    const leftoverTotals=data.leftover.totals;
+    const influencer=data.influencer,last=influencer.campaigns.length-1;
+    const orientedPct=pctOf(influencer.oriented[last]||0,influencer.rows.length);
+    const lowCovDist=[...dist.items].filter(i=>i.pmcRep>0).sort((a,b)=>(a.pmcCov/a.pmcRep)-(b.pmcCov/b.pmcRep))[0];
+
+    const takeaways=[
+      {n:"1",headline:`${pctCov}% of PMCs covered`,body:`${topTwo||"Top districts"} carry the highest PMC load and need continued attention.`,color:COLORS.teal},
+      {n:"2",headline:`${display(leftoverTotals.Pending)} leftover cases pending`,body:`${display(leftoverTotals.Partial)} partially resolved across boycott, security and other reasons need follow-up before the next round.`,color:COLORS.orange},
+      {n:"3",headline:`${orientedPct}% of influencers oriented`,body:"Prioritise orientation sessions in districts with the lowest coverage.",color:COLORS.maroon}
+    ];
+    const cw=3.9,gap=.22;
+    takeaways.forEach((t,i)=>{
+      const x=.5+i*(cw+gap),y=1.5,h=2.75;
+      card(slide,pptx,x,y,cw,h,.07);
+      slide.addShape(pptx.ShapeType.ellipse,{x:x+.3,y:y+.3,w:.7,h:.7,fill:{color:t.color},line:{color:t.color}});
+      slide.addText(t.n,{x:x+.3,y:y+.3,w:.7,h:.7,fontFace:FONT,fontSize:20,bold:true,color:"FFFFFF",align:"center",valign:"middle",margin:0});
+      slide.addText(t.headline,{x:x+.3,y:y+1.15,w:cw-.6,h:.5,fontFace:FONT,fontSize:16,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
+      slide.addText(t.body,{x:x+.3,y:y+1.65,w:cw-.6,h:1.0,fontFace:FONT,fontSize:12,color:COLORS.muted,margin:0,fit:"shrink"});
+    });
+    card(slide,pptx,.5,4.5,12.3,2.2,.07);
+    slide.addText("Next steps",{x:.75,y:4.65,w:11.8,h:.4,fontFace:FONT,fontSize:15,bold:true,color:COLORS.navy,margin:0});
+    const steps=[
+      `Review ${lowCovDist?lowCovDist.district:"low-coverage districts"} and other districts with PMC coverage below 85% and agree catch-up plans`,
+      `Close pending boycott and security leftover cases (${display(leftoverTotals.Pending)} still pending)`,
+      "Prioritise influencer orientation sessions where roster coverage is lowest"
+    ].join("  |  ");
+    slide.addText(steps,{x:.75,y:5.15,w:11.8,h:1.4,fontFace:FONT,fontSize:12,color:COLORS.dark,margin:0,fit:"shrink"});
+  }
+
+  function addClosingSlide(pptx){
+    const slide=pptx.addSlide();
+    slide.background={color:COLORS.navy};
+    slide.addShape(pptx.ShapeType.ellipse,{x:10.3,y:-1.2,w:4.2,h:4.2,fill:{color:"14423A"},line:{color:"14423A"}});
+    slide.addShape(pptx.ShapeType.ellipse,{x:11.6,y:5.7,w:2.2,h:2.2,fill:{color:COLORS.gold},line:{color:COLORS.gold}});
+    slide.addText("Thank you",{x:.8,y:2.6,w:11.7,h:1.3,fontFace:FONT,fontSize:40,bold:true,color:"FFFFFF",margin:0,fit:"shrink"});
+    slide.addText("PEOC - KP  |  SBC Dashboard",{x:.8,y:4.05,w:11.7,h:.8,fontFace:FONT,fontSize:18,color:COLORS.coverLight,margin:0});
   }
 
   const SCOPE_NAMES={
@@ -552,14 +788,27 @@
     pptx.author="SBC Dashboard";
     pptx.subject=`Editable analysis for ${SCOPE_NAMES[scope]}`;
     pptx.title=`SBC Dashboard — ${SCOPE_NAMES[scope]}`;
-    pptx.theme={headFontFace:"Cambria",bodyFontFace:"Calibri",lang:"en-US"};
-    const COUNTS={dashboard:4,leftover:1,southKp:1,influencer:2};
-    const builders={dashboard:addDashboardSlides,leftover:addLeftoverSlide,southKp:addSouthKpSlide,influencer:addInfluencerSlides};
+    pptx.theme={headFontFace:FONT,bodyFontFace:FONT,lang:"en-US"};
+    // Slide counts per section mirror SBC-Dashboard-Template.pptx exactly:
+    // cover(1) + overview(1) + PMC(3) + Leftover(3) + SKP(1) + Influencer(2) + summary(1) + closing(1) = 13
+    const COUNTS={dashboard:3,leftover:3,southKp:1,influencer:2};
+    const builders={dashboard:addPmcSlides,leftover:addLeftoverSlides,southKp:addSkpSlide,influencer:addInfluencerContentSlides};
     const scopes=scope==="all"?["dashboard","leftover","southKp","influencer"]:[scope];
-    const total=scopes.reduce((n,key)=>n+COUNTS[key],scope==="all"?1:0);
+    const extra=scope==="all"?4:0;
+    const total=scopes.reduce((n,key)=>n+COUNTS[key],extra);
     let page=1;
-    if(scope==="all"){addCover(pptx,data,total);page=2}
+    if(scope==="all"){
+      addCoverSlide(pptx,data,total);
+      page=2;
+      addOverviewSlide(pptx,total,page);
+      page=3;
+    }
     scopes.forEach(key=>{builders[key](pptx,data,total,page);page+=COUNTS[key]});
+    if(scope==="all"){
+      addSummarySlide(pptx,data,total,page);
+      page+=1;
+      addClosingSlide(pptx);
+    }
     const timestamp=new Date().toISOString().replace(/[-:T]/g,"").slice(0,14);
     const suffix=scope==="all"?"All_Pages":scope.replace(/([a-z])([A-Z])/g,"$1_$2");
     const fileName=`SBC_${suffix}${filterTag()}_Analysis_${timestamp}.pptx`;
