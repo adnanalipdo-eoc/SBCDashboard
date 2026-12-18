@@ -22,6 +22,8 @@
     white:"FFFFFF"
   };
   const MONTHS=["january","february","march","april","may","june","july","august","september","october","november","december"];
+  // PPTX XML mein control chars (e.g. \u000B, \u0000) aur lone surrogates illegal hain -> "PowerPoint found a problem with content"
+  const clean=value=>String(value??"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,"").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,"");
   const $=selector=>document.querySelector(selector);
   const norm=value=>String(value??"").trim().toLowerCase().replace(/[^a-z0-9]/g,"");
   const number=value=>{const parsed=Number(String(value??"").replace(/,/g,"").trim());return Number.isFinite(parsed)?parsed:0};
@@ -198,10 +200,23 @@
     const isBar=type===pptx.ChartType.bar,isDonut=type===pptx.ChartType.doughnut;
     card(slide,pptx,box.x,box.y,box.w,box.h,.07);
     slide.addText(title,{x:box.x+.25,y:box.y+.16,w:box.w-.5,h:.34,fontFace:FONT,fontSize:15,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
-    const chartData=series.map(item=>({name:item.name,labels,values:item.values}));
+    const safeLabels=(labels||[]).map(l=>clean(l)||"-");
+    const palette=[COLORS.teal,COLORS.orange,COLORS.green,COLORS.maroon,COLORS.navy,COLORS.gold,COLORS.blue,COLORS.border];
+    const safeSeries=(series||[]).map((item,i)=>({
+      name:clean(item.name)||`Series ${i+1}`,
+      values:safeLabels.map((_,k)=>number(item.values&&item.values[k])),
+      color:/^[0-9A-Fa-f]{6}$/.test(item.color||"")?item.color:palette[i%palette.length]
+    }));
+    const hasData=safeLabels.length>0&&safeSeries.length>0;
+    if(!hasData||(isDonut&&safeSeries[0].values.every(v=>v===0))){
+      slide.addText("No data available for the selected filters",{x:box.x+.25,y:box.y+box.h/2-.2,w:box.w-.5,h:.4,fontFace:FONT,fontSize:12,color:COLORS.muted,align:"center",margin:0});
+      return;
+    }
+    const chartData=safeSeries.map(item=>({name:item.name,labels:safeLabels,values:item.values}));
+    const safeColors=isDonut?(customColors||safeLabels.map((_,i)=>palette[i%palette.length])):safeSeries.map(item=>item.color);
     slide.addChart(type,chartData,{
       x:box.x+.15,y:box.y+.6,w:box.w-.3,h:box.h-.78,
-      chartColors:customColors||series.map(item=>item.color),
+      chartColors:safeColors,
       showLegend:series.length>1||isDonut,legendPos:isDonut?"r":"b",legendFontFace:FONT,legendFontSize:10,legendColor:COLORS.muted,
       catAxisLabelFontFace:FONT,catAxisLabelFontSize:9,catAxisLabelColor:COLORS.muted,
       catAxisLineColor:COLORS.border,catAxisMajorTickMark:"none",
@@ -221,10 +236,10 @@
     card(slide,pptx,box.x,box.y,box.w,box.h,.07);
     if(title)slide.addText(title,{x:box.x+.25,y:box.y+.14,w:box.w-.5,h:.32,fontFace:FONT,fontSize:15,bold:true,color:COLORS.navy,margin:0,fit:"shrink"});
     const top=box.y+(title?.55:.2);
-    const headRow=headers.map(h=>({text:h,options:{bold:true,color:"FFFFFF",fill:{color:COLORS.navy},fontFace:FONT,fontSize:10,align:"center",valign:"middle"}}));
+    const headRow=headers.map(h=>({text:clean(h),options:{bold:true,color:"FFFFFF",fill:{color:COLORS.navy},fontFace:FONT,fontSize:10,align:"center",valign:"middle"}}));
     const bodyRows=rows.map((r,ri)=>{
       const isTotal=ri===rows.length-1&&/^total$/i.test(String(r[0]));
-      return r.map((cell,ci)=>({text:String(cell),options:{
+      return r.map((cell,ci)=>({text:clean(cell),options:{
         fontFace:FONT,fontSize:10,bold:isTotal,
         color:isTotal?COLORS.navy:COLORS.dark,
         fill:{color:isTotal?COLORS.bg:(ri%2?COLORS.white:COLORS.bg)},
@@ -784,6 +799,10 @@
   async function createPowerPoint(scope,data){
     const PptxGenJS=await loadScript("https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js",["PptxGenJS","pptxgen"]);
     const pptx=new PptxGenJS();
+    // Har slide ke addText ko wrap karo taake data se aaye illegal characters XML mein na jayen
+    const _addSlide=pptx.addSlide.bind(pptx);
+    pptx.addSlide=(...a)=>{const sl=_addSlide(...a);const _t=sl.addText.bind(sl);
+      sl.addText=(t,o)=>_t(Array.isArray(t)?t.map(r=>r&&typeof r.text==="string"?{...r,text:clean(r.text)}:r):clean(t),o);return sl};
     pptx.layout="LAYOUT_WIDE";
     pptx.author="SBC Dashboard";
     pptx.subject=`Editable analysis for ${SCOPE_NAMES[scope]}`;
