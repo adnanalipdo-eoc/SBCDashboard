@@ -176,7 +176,6 @@
 <div class="filters">
   <div><label class="t">Campaign</label><span class="ms" id="msCampaign"></span></div>
   <div><label class="t">District</label><span class="ms" id="msDistrict"></span></div>
-  <div><label class="t">Year</label><span class="ms" id="msYear"></span></div>
 </div>
 
 <main>
@@ -248,7 +247,7 @@ const CONFIG = {
   ucGeo: "data/shp/ucs.zip",
   // Leave "" to auto-detect from the sheet headers. If a column is picked wrongly,
   // type its exact header text here (e.g. campaign: "Campaign Name").
-  cols: { campaign: "", district: "", uc: "", year: "", date: "", child: "", reason: "", status: "" },
+  cols: { campaign: "", district: "", uc: "", child: "", reason: "", status: "" },
   shpCols: { district: "WHO_DIST_N", districtLabel: "MAP_LABEL", ucDistrict: "District", uc: "UC" },
   // Optional: list exact status values if auto-detection guesses wrong, e.g.
   // statusMap: { covered: ["Vaccinated"] }      (default: "Yes" = covered)
@@ -302,8 +301,8 @@ function ramp(stops, t){
    =========================================================== */
 const S = {
   rows: [], dgeo: [], ugeo: [], meta: {},
-  campaigns: new Set(), districts: new Set(), years: new Set(),
-  allCampaigns: [], allDistricts: [], allYears: [],
+  campaigns: new Set(), districts: new Set(),
+  allCampaigns: [], allDistricts: [],
   reasonColor: new Map(), dKey: new Map(), ucIndex: new Map(),
   mode: { camp: "n", dist: "n" }, dirty: { dmaps: true, umaps: true }, tab: "charts"
 };
@@ -352,20 +351,12 @@ function detectColumns(headers){
     campaign: pick(c.campaign, [/^campaign$/, /campaign/, /^(round|sia|snid|nid)\b/]),
     district: pick(c.district, [/^district$/, /^district name$/, /district(?! code| id)/]),
     uc:       pick(c.uc, [/^uc$/, /^uc name$/, /\buc\b/, /union council/]),
-    year:     pick(c.year, [/^year$/, /\byear\b/]),
-    date:     pick(c.date, [/^date$/, /date/]),
     child:    pick(c.child, [/^child name$/, /child.*name/, /^name$/, /child/]),
     reason:   pick(c.reason, [/^reason/, /reason/]),
     status:   pick(c.status, [/still/, /status/, /outcome|result|convert/])
   };
   if (m.status && m.status === m.reason) m.status = null;
   return m;
-}
-function yearOf(text){
-  const t = clean(text); if (!t) return "";
-  let x = t.match(/\b(20\d{2})\b/); if (x) return x[1];
-  x = t.match(/[\/\-.](\d{2})\s*$/) || t.match(/[A-Za-z]{3,9}[\s\-_']*(\d{2})\b/);
-  return x ? String(2000 + Number(x[1])) : "";
 }
 const MONTHS = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
 function campaignOrderKey(name){
@@ -433,7 +424,7 @@ function ucKeyFor(row){          // -> "districtKey|ucKey" matching a UC feature
    FILTERS
    =========================================================== */
 function filteredRows(){          // every record in the selection, still refused or covered
-  return S.rows.filter(r => S.campaigns.has(r.campaign) && S.districts.has(r.district) && S.years.has(r.year));
+  return S.rows.filter(r => S.campaigns.has(r.campaign) && S.districts.has(r.district));
 }
 function classify(status){        // -> "covered" (status = Yes) | "open" (any other value, still counted in Total)
   if (!S.meta.status) return "open";
@@ -834,13 +825,11 @@ document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e
       if (campaign && !district) s.noDist++;
       else if (campaign && district && !hasChild) s.noChild++;
       if (!campaign || !district || !hasChild){ dropped++; return null; }
-      const campYear = yearOf(campaign);
       return {
         campaign, district, uc: m.uc ? clean(r[m.uc]) : "",
         reason: (m.reason && clean(r[m.reason])) || "Not recorded",
         status: m.status ? clean(r[m.status]) : "",
         cls: classify(m.status ? r[m.status] : ""),
-        year: (m.year && yearOf(r[m.year])) || (m.date && yearOf(r[m.date])) || campYear || "Unknown"
       };
     }).filter(Boolean);
     if (!S.rows.length) throw new Error("The sheet has no usable rows (need Campaign, District and a non-blank Child Name).");
@@ -852,12 +841,10 @@ document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e
     buildDistrictIndex();
     S.allCampaigns = orderedCampaigns();
     S.allDistricts = [...new Set(S.rows.map(r => r.district))].sort((a, b) => a.localeCompare(b));
-    S.allYears = [...new Set(S.rows.map(r => r.year))].sort();
-    S.allCampaigns.forEach(x => S.campaigns.add(x)); S.allDistricts.forEach(x => S.districts.add(x)); S.allYears.forEach(x => S.years.add(x));
+    S.allCampaigns.forEach(x => S.campaigns.add(x)); S.allDistricts.forEach(x => S.districts.add(x)); 
 
     buildMS($("msCampaign"), "Campaign", S.allCampaigns, S.campaigns, render);
     buildMS($("msDistrict"), "District", S.allDistricts, S.districts, render);
-    buildMS($("msYear"), "Year", S.allYears, S.years, render);
     render();
   } catch (err){
     console.error(err);
