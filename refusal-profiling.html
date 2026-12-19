@@ -126,6 +126,12 @@
   .dlbl-s{background:transparent!important;border:none!important;box-shadow:none!important;font-size:8px;font-weight:700;color:#111!important;
     text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;padding:0;white-space:nowrap;pointer-events:none}
   .dlbl-s::before{display:none!important}
+  .chk{margin:0 0 14px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:8px 14px;font-size:.82rem}
+  .chk summary{cursor:pointer;font-weight:600;color:var(--primary)}
+  .chk table{border-collapse:collapse;width:100%;margin-top:8px}
+  .chk th,.chk td{padding:5px 8px;border-bottom:1px solid var(--border);text-align:right}
+  .chk th:first-child,.chk td:first-child,.chk td:last-child,.chk th:last-child{text-align:left}
+  .chk tr.bad td{background:#fff6e5}
   @media(max-width:560px){.mapgrid{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="dashboard-theme.css">
@@ -138,11 +144,11 @@
   <nav>
     <p class="side-section-title">OVERVIEW</p>
     <div class="side-panel">
+      <a href="refusal-profiling.html" class="side-link" aria-current="page" title="Refusal Profiling"><span class="side-icon" aria-hidden="true">◐</span><span class="side-label">Refusal Profiling</span></a>
       <a href="index.html" class="side-link" title="PMC and Refusal Clusters"><span class="side-icon" aria-hidden="true">⌂</span><span class="side-label">PMC and Refusal Clusters</span></a>
       <a href="leftover.html" class="side-link" title="Leftover"><span class="side-icon" aria-hidden="true">▤</span><span class="side-label">Leftover</span></a>
       <a href="south-kp.html" class="side-link" title="SKP UC Categorization"><span class="side-icon" aria-hidden="true">◈</span><span class="side-label">SKP UC Categorization</span></a>
       <a href="influencer-orientation.html" class="side-link" title="Influencer Orientation"><span class="side-icon" aria-hidden="true">◎</span><span class="side-label">Influencer Orientation</span></a>
-      <a href="refusal-profiling.html" class="side-link" aria-current="page" title="Refusal Profiling"><span class="side-icon" aria-hidden="true">◐</span><span class="side-label">Refusal Profiling</span></a>
     </div>
     <p class="side-section-title">EXPORT DATA</p>
     <details class="side-panel side-panel-export" open>
@@ -176,7 +182,7 @@
 
 <main>
   <div class="alert" id="alert"></div>
-  <div class="note" id="note"></div>
+  <details class="chk" id="chk" style="display:none"><summary>Data check: rows per campaign (open this if a campaign looks missing)</summary><div id="chkBody"></div></details>
 
   <section class="kpis">
     <div class="kpi red"><div class="l">Still Refusals</div><div class="v" id="kStill">–</div><div class="s" id="kStillS">&nbsp;</div></div>
@@ -734,7 +740,22 @@ function renderActiveMaps(){
 /* ===========================================================
    RENDER / TABS / SEGMENTS
    =========================================================== */
+function renderCheck(){
+  const names = [...new Set([...S.stats.keys(), ...S.rows.map(r => r.campaign)])];
+  const order = orderedCampaigns(); names.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
+  const tr = names.map(c => {
+    const s = S.stats.get(c) || { raw: 0, noDist: 0, noChild: 0 }, kept = S.rows.filter(r => r.campaign === c);
+    const hidden = S.meta.status ? kept.filter(r => !S.statuses.has(r.status)).length : 0;
+    const sv = new Map(); kept.forEach(r => sv.set(r.status || "(blank)", (sv.get(r.status || "(blank)") || 0) + 1));
+    const svt = S.meta.status ? [...sv.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => esc(k) + " " + v).join("; ") : "-";
+    const counted = kept.length - hidden;
+    return `<tr class="${counted === 0 ? "bad" : ""}"><td>${esc(c)}</td><td>${fmt(s.raw)}</td><td>${fmt(s.noDist)}</td><td>${fmt(s.noChild)}</td><td>${fmt(hidden)}</td><td>${fmt(counted)}</td><td>${svt}</td></tr>`;
+  }).join("");
+  $("chkBody").innerHTML = `<table><tr><th>Campaign</th><th>Rows in sheet</th><th>No District</th><th>No Child Name</th><th>Hidden by Status filter</th><th>Counted</th><th>Status values</th></tr>${tr}</table>`;
+  $("chk").style.display = "";
+}
 function render(){
+  renderCheck();
   const rows = filteredRows();
   renderScore(rows); renderCharts(rows);
   S.dirty.dmaps = S.dirty.umaps = true; renderActiveMaps();
@@ -771,9 +792,14 @@ document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e
     console.info("Detected columns:", m);
 
     let dropped = 0;
+    const st = S.stats = new Map();
+    const stat = c => { if (!st.has(c)) st.set(c, { raw: 0, noDist: 0, noChild: 0 }); return st.get(c); };
     S.rows = res.data.map(r => {
       const campaign = clean(r[m.campaign]), district = clean(r[m.district]);
       const hasChild = !m.child || clean(r[m.child]) !== "";
+      const s = stat(campaign || "(blank campaign)"); s.raw++;
+      if (campaign && !district) s.noDist++;
+      else if (campaign && district && !hasChild) s.noChild++;
       if (!campaign || !district || !hasChild){ dropped++; return null; }
       const campYear = yearOf(campaign);
       return {
@@ -796,7 +822,6 @@ document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e
     S.allCampaigns.forEach(x => S.campaigns.add(x)); S.allDistricts.forEach(x => S.districts.add(x)); S.allYears.forEach(x => S.years.add(x));
 
     // "Still refusal" status: pre-select values that look like still-refusing, otherwise everything
-    let statusNote = "";
     if (m.status){
       S.allStatuses = [...new Set(S.rows.map(r => r.status))].sort();
       const yesNo = /still|\?/i.test(m.status) && S.allStatuses.some(v => /^(yes|y|true|1)$/i.test(v));
@@ -806,13 +831,8 @@ document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e
       (pre.length ? pre : S.allStatuses).forEach(v => S.statuses.add(v));
       $("statusWrap").style.display = "";
       buildMS($("msStatus"), "Status", S.allStatuses, S.statuses, render);
-      statusNote = pre.length ? ` Only records with <b>${esc(m.status)}</b> = ${esc([...S.statuses].map(v => v || "(blank)").join(", "))} are counted (change this with the Status filter).`
-        : ` No status value looked like “still refusal”, so all <b>${esc(m.status)}</b> values are included. Use the Status filter to narrow.`;
-    } else statusNote = " No status column was found, so every record is counted as a still refusal.";
-    $("note").innerHTML = `Count = records with a Child Name${m.child ? " (<b>" + esc(m.child) + "</b>)" : ""}.` + statusNote +
-      (dropped ? ` ${fmt(dropped)} blank rows were ignored.` : "") +
-      (S.unmatchedDistricts.size ? ` Not on map: ${esc([...S.unmatchedDistricts].join(", "))}.` : "");
-    $("note").style.display = "block";
+    }
+
 
     buildMS($("msCampaign"), "Campaign", S.allCampaigns, S.campaigns, render);
     buildMS($("msDistrict"), "District", S.allDistricts, S.districts, render);
