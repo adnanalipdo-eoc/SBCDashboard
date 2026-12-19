@@ -1,5 +1,6 @@
 (function(){
   const SOURCES={
+    refusal:"https://docs.google.com/spreadsheets/d/e/2PACX-1vTI6Rm9mew2ZA7-wkiFrSo-zwXFLlJL5MM8JxbU4LU1hItHwkFiLIdxnINKbAx39Q/pub?gid=1870356159&single=true&output=csv",
     leftover:"https://docs.google.com/spreadsheets/d/e/2PACX-1vSWZJ_Cdf4_3Ckx-ej3r0y5fpSmZhps5rntujgak8RUHbhaeM5827QWczB5SChFVJ7aYdQnj-kiUHR8/pub?single=true&output=csv",
     southKp:"https://docs.google.com/spreadsheets/d/e/2PACX-1vS9YKOlcfGB2J7dd4Q1UzncP0UU-gOdeBOkmtPa3kiKslcQzDMgdBxnE3vRWk6JVQ/pub?output=xlsx",
     influencer:"https://docs.google.com/spreadsheets/d/e/2PACX-1vQ20ReitLDEfHdBdElE9rZ_2-ZscPcCsyZ9uZj5S_sXA5uX_UJ7jdJIOZ4T5E5ekizH_Vsua9-xYiL-/pub?output=csv&gid=0"
@@ -93,7 +94,7 @@
     ACTIVE.campaign=(ACTIVE.pool||[]).filter(text=>names.some(name=>campaignMatch(text,name)));
   }
   function readFilters(){
-    const custom=typeof window.getDashboardFilters==="function"?window.getDashboardFilters():null;
+    const custom=typeof window.getDashboardFilters==="function"?window.getDashboardFilters():(typeof S!=="undefined"&&S&&S.campaigns instanceof Set&&S.districts instanceof Set&&Array.isArray(S.allCampaigns)?{campaign:S.campaigns.size===S.allCampaigns.length?[]:[...S.campaigns],district:S.districts.size===S.allDistricts.length?[]:[...S.districts]}:null); // Refusal Profiling page: its own filter state
     const pick=kind=>{
       let raw;
       if(custom&&custom[kind]!=null)raw=custom[kind];
@@ -429,8 +430,49 @@
     };
   }
 
+  /* ---------- REFUSAL PROFILING (same sheet + column detection as refusal-profiling.html) ---------- */
+  function readRefusal(parsed){
+    const headers=parsed.meta.fields||[];
+    const hn=h=>String(h).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+    const H=headers.map(h=>({h,n:hn(h)}));
+    const pick=tests=>{for(const t of tests){const f=H.find(x=>t.test(x.n));if(f)return f.h}return null};
+    const col={
+      campaign:pick([/^campaign$/,/campaign/,/^(round|sia|snid|nid)\b/]),
+      district:pick([/^district$/,/^district name$/,/district(?! code| id)/]),
+      uc:pick([/^uc$/,/^uc name$/,/\buc\b/,/union council/]),
+      child:pick([/^child name$/,/child.*name/,/^name$/,/child/]),
+      reason:pick([/^reason/,/reason/]),
+      status:pick([/still/,/status/,/outcome|result|convert/])
+    };
+    if(col.status&&col.status===col.reason)col.status=null;
+    const missing=["campaign","district"].filter(k=>!col[k]);
+    if(missing.length)throw new Error(`Refusal Profiling: could not find the ${missing.join(" / ")} column in the sheet.`);
+    const cl=v=>String(v??"").replace(/\s+/g," ").trim();
+    const covered=v=>{const t=cl(v);if(/^(yes|y|true|1)$/i.test(t))return true;if(/not\s*(vaccinat|covered|convert|accept)|unvaccinat/i.test(t))return false;return /vaccinat|covered|convert|accept/i.test(t)};
+    const all=parsed.data.map(r=>{
+      const campaign=cl(r[col.campaign]),district=cl(r[col.district]);
+      if(!campaign||!district||(col.child&&!cl(r[col.child])))return null;
+      return {campaign,district,uc:col.uc?cl(r[col.uc]):"",reason:(col.reason&&cl(r[col.reason]))||"Not recorded",status:col.status?cl(r[col.status]):"",cov:!!col.status&&covered(r[col.status])};
+    }).filter(Boolean);
+    resolveDistricts(all.map(r=>r.district));resolveCampaigns(all.map(r=>r.campaign));
+    const rows=all.filter(r=>inCampaigns(r.campaign,ACTIVE.campaign)&&inList(r.district,ACTIVE.district));
+    if(!rows.length)throw new Error(`Refusal Profiling: no records for the selected filters (${filterNote()||"none"}).`);
+    const group=keyFn=>{const m=new Map();rows.forEach(r=>{const k=keyFn(r);if(!m.has(k))m.set(k,{label:k,total:0,covered:0});const o=m.get(k);o.total++;if(r.cov)o.covered++});return [...m.values()]};
+    const first=new Map();rows.forEach((r,i)=>{if(!first.has(r.campaign))first.set(r.campaign,i)});
+    const byCampaign=group(r=>r.campaign).sort((a,b)=>campaignOrder(a.label)-campaignOrder(b.label)||first.get(a.label)-first.get(b.label));
+    const byDistrict=group(r=>r.district).sort((a,b)=>b.total-a.total||a.label.localeCompare(b.label));
+    const rc=new Map();rows.forEach(r=>rc.set(r.reason,(rc.get(r.reason)||0)+1));
+    const sorted=[...rc.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
+    const top=sorted.slice(0,6),topSet=new Set(top),reasons=sorted.length>top.length?[...top,"Other"]:top;
+    const matrix=(labels,keyFn)=>reasons.map(re=>({name:re,values:labels.map(l=>rows.filter(r=>keyFn(r)===l&&(topSet.has(r.reason)?r.reason:"Other")===re).length)}));
+    const campLabels=byCampaign.map(x=>x.label),distLabels=byDistrict.slice(0,10).map(x=>x.label);
+    return {rows,hasStatus:!!col.status,byCampaign,byDistrict,reasons,topReason:sorted[0]||"-",
+      campLabels,distLabels,campMatrix:matrix(campLabels,r=>r.campaign),distMatrix:matrix(distLabels,r=>r.district),
+      totals:{total:rows.length,covered:rows.filter(r=>r.cov).length,districts:new Set(rows.map(r=>r.district)).size,ucs:new Set(rows.filter(r=>r.uc).map(r=>r.district+"|"+r.uc)).size}};
+  }
+
   async function loadDataForScope(scope,format){
-    const needsPapa=scope==="all"||["dashboard","leftover","influencer"].includes(scope);
+    const needsPapa=scope==="all"||["dashboard","refusal","leftover","influencer"].includes(scope);
     const needsXlsx=scope==="all"||scope==="southKp"||format==="xlsx";
     await Promise.all([
       ...(needsPapa?[loadScript("https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js",["Papa"])]:[]),
@@ -441,6 +483,10 @@
       dashboard:async()=>{
         const csv=await parseCsv(dashboardUrl,"PMC and Refusal Clusters");
         return {dashboard:readDashboard(csv.data)};
+      },
+      refusal:async()=>{
+        const csv=await parseCsv(SOURCES.refusal,"Refusal Profiling");
+        return {refusal:readRefusal(csv)};
       },
       leftover:async()=>{
         const manifestUrl=new URL("data/leftover-campaign-sheets.json",location.href).href;
@@ -532,8 +578,8 @@
     const now=new Date();
     slide.addText("SBC Dashboard Report",{placeholder:"title"});
     slide.addText(`Campaign: ${filterNote()||"All campaigns"}\nGenerated: ${now.toLocaleDateString()} ${now.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}\nPEOC - KP`,{placeholder:"sub"});
-    [["PMC / cluster rows",data.dashboard.rows.length],["Leftover cases",data.leftover.rows.length],["South KP UCs",data.skp.rows.length],["Influencers",data.influencer.rows.length]].forEach(([label,value],i)=>{
-      const w=2.8,x=.8+i*(w+.2),y=5.6;
+    [["PMC / cluster rows",data.dashboard.rows.length],["Refusal records",data.refusal.rows.length],["Leftover cases",data.leftover.rows.length],["South KP UCs",data.skp.rows.length],["Influencers",data.influencer.rows.length]].forEach(([label,value],i)=>{
+      const w=2.2,x=.8+i*(w+.15),y=5.6;
       slide.addShape(pptx.ShapeType.roundRect,{x,y,w,h:1.1,rectRadius:.09,fill:{color:"164E75"},objectName:`Cover_Card${i+1}`});
       slide.addText(display(value),{x:x+.2,y:y+.1,w:w-.4,h:.5,fontFace:FONT,fontSize:24,bold:true,color:"FFFFFF",margin:0,fit:"shrink"});
       slide.addText(label,{x:x+.2,y:y+.65,w:w-.4,h:.35,fontFace:FONT,fontSize:12,color:COLORS.coverLight,margin:0,fit:"shrink"});
@@ -542,8 +588,8 @@
 
   function addOverviewSlide(pptx){
     const slide=contentSlide(pptx,"Overview","Report Contents","Dashboard modules covered in this report");
-    [["PMC and Refusal Clusters","Reported vs covered, top districts, campaign trends"],["Leftover","Boycotts, security and other reasons"],["SKP UC Categorization","Campaign-wise UC categories, South KP"],["Influencer Orientation","Orientation progress and community support"]].forEach(([t,d],i)=>{
-      const w=2.9,x=.6+i*(w+.177);
+    [["PMC and Refusal Clusters","Reported vs covered, top districts, campaign trends"],["Refusal Profiling","Total vs covered refusals and reasons"],["Leftover","Boycotts, security and other reasons"],["SKP UC Categorization","Campaign-wise UC categories, South KP"],["Influencer Orientation","Orientation progress and community support"]].forEach(([t,d],i)=>{
+      const w=2.25,x=.6+i*(w+.22);
       card(slide,pptx,x,1.7,w,4.6);
       slide.addText(String(i+1),{x:x+.2,y:1.95,w:.7,h:.7,shape:pptx.ShapeType.ellipse,fill:{color:COLORS.teal},color:"FFFFFF",fontFace:FONT,fontSize:22,bold:true,align:"center",valign:"middle",margin:0});
       slide.addText(t,{x:x+.2,y:2.9,w:w-.4,h:1,fontFace:FONT,fontSize:18,bold:true,color:COLORS.navy,margin:0,valign:"top",objectName:`Module${i+1}_Name`});
@@ -572,6 +618,23 @@
     const tp=[...items].sort((a,b)=>b.pmcRep-a.pmcRep).slice(0,10).reverse(),tr=[...items].sort((a,b)=>b.refRep-a.refRep).slice(0,10).reverse();
     addChartCard(s,pptx,B,`Top 10 ${unit}s with PMCs`,tp.map(i=>i.district),[{name:"PMCs",values:tp.map(i=>i.pmcRep),color:COLORS.teal}],{x:L.x,y:1.6,w:L.w,h:5.2},{name:"CH_Top10_PMC",horizontal:true});
     addChartCard(s,pptx,B,`Top 10 ${unit}s with Refusal Clusters`,tr.map(i=>i.district),[{name:"Refusal clusters",values:tr.map(i=>i.refRep),color:COLORS.maroon}],{x:R.x,y:1.6,w:R.w,h:5.2},{name:"CH_Top10_RC",horizontal:true});
+  }
+
+  function addRefusalSlides(pptx,data){
+    const rf=data.refusal,S="Refusal Profiling",B=pptx.ChartType.bar,t=rf.totals;
+    let s=contentSlide(pptx,S,"Refusal Profiling","Total and covered refusals by campaign, district and reason");
+    addKpiRow(s,pptx,[
+      {label:"Total refusals",value:display(t.total),note:rf.hasStatus?`${display(t.covered)} covered (${pctOf(t.covered,t.total)}%)`:"",color:COLORS.maroon},
+      {label:"Districts affected",value:display(t.districts),color:COLORS.navy},
+      {label:"UCs affected",value:display(t.ucs),color:COLORS.blue},
+      {label:"Top reason of refusal",value:rf.topReason,color:COLORS.orange}],1.6);
+    const ser=(arr,names)=>[{name:"Total",values:arr.map(x=>x.total),color:COLORS.maroon},...(rf.hasStatus?[{name:"Covered",values:arr.map(x=>x.covered),color:COLORS.teal}]:[])];
+    const dd=rf.byDistrict.slice(0,12);
+    addChartCard(s,pptx,B,"Campaign-wise Refusals: Total vs Covered",rf.byCampaign.map(x=>x.label),ser(rf.byCampaign),{x:L.x,y:3.1,w:L.w,h:3.7},{name:"CH_Campaign_Refusals"});
+    addChartCard(s,pptx,B,"District-wise Refusals: Total vs Covered",dd.map(x=>x.label),ser(dd),{x:R.x,y:3.1,w:R.w,h:3.7},{name:"CH_District_Refusals"});
+    s=contentSlide(pptx,S,"Reasons of Refusal","Share of total refusals (%)");
+    addChartCard(s,pptx,B,"Campaign-wise Reasons of Refusal",rf.campLabels,rf.campMatrix,{x:L.x,y:1.6,w:L.w,h:5.2},{name:"CH_Campaign_Reasons",percent:true});
+    addChartCard(s,pptx,B,"District-wise Reasons of Refusal (top 10)",rf.distLabels,rf.distMatrix,{x:R.x,y:1.6,w:R.w,h:5.2},{name:"CH_District_Reasons",percent:true,horizontal:true});
   }
 
   function addLeftoverSlides(pptx,data){
@@ -627,10 +690,9 @@
     const s=contentSlide(pptx,"Overview","Key Findings and Next Steps","Summary of the reporting period");
     const dash=data.dashboard,latest=dash.series[dash.series.length-1]||{pmcRep:0,pmcCov:0};
     const items=districtTotals(dash).items,lt=data.leftover.totals,inf=data.influencer,last=inf.campaigns.length-1;
-    const top=[...items].sort((a,b)=>b.pmcRep-a.pmcRep).slice(0,2).map(i=>i.district).join(" and ")||"-";
     const low=[...items].filter(i=>i.pmcRep>0).sort((a,b)=>a.pmcCov/a.pmcRep-b.pmcCov/b.pmcRep)[0];
     const orPct=pctOf(inf.oriented[last]||0,inf.rows.length);
-    const boxes=[["Key Findings",COLORS.teal,[`${pctOf(latest.pmcCov,latest.pmcRep)}% of PMCs covered`,`Highest PMC load: ${top}`,`${orPct}% of influencers oriented`]],
+    const boxes=[["Key Findings",COLORS.teal,[`${pctOf(latest.pmcCov,latest.pmcRep)}% of PMCs covered`,`${display(data.refusal.totals.total)} refusals; top reason: ${data.refusal.topReason}`,`${orPct}% of influencers oriented`]],
       ["Challenges",COLORS.maroon,[`${display(lt.Pending)} leftover cases pending`,`${display(lt.Partial)} only partly resolved`,low?`Lowest coverage: ${low.district} (${pctOf(low.pmcCov,low.pmcRep)}%)`:"-"]],
       ["Next Steps",COLORS.orange,[`Catch-up plan for ${low?low.district:"low-coverage districts"}`,"Close pending boycott and security cases","Orientation where roster coverage is lowest"]]];
     boxes.forEach(([t,c,pts],i)=>{
@@ -644,6 +706,7 @@
   const SCOPE_NAMES={
     all:"All Pages",
     dashboard:"PMC and Refusal Clusters",
+    refusal:"Refusal Profiling",
     leftover:"Leftover",
     southKp:"SKP UC Categorization",
     influencer:"Influencer Orientation"
@@ -663,8 +726,8 @@
     pptx.theme={headFontFace:HFONT,bodyFontFace:FONT,lang:"en-US"};
     SECTIONS=new Set();
     defineLayouts(pptx);
-    const builders={dashboard:addPmcSlides,leftover:addLeftoverSlides,southKp:addSkpSlide,influencer:addInfluencerContentSlides};
-    const scopes=scope==="all"?["dashboard","leftover","southKp","influencer"]:[scope];
+    const builders={dashboard:addPmcSlides,refusal:addRefusalSlides,leftover:addLeftoverSlides,southKp:addSkpSlide,influencer:addInfluencerContentSlides};
+    const scopes=scope==="all"?["dashboard","refusal","leftover","southKp","influencer"]:[scope];
     if(scope==="all"){addCoverSlide(pptx,data);addOverviewSlide(pptx)}
     scopes.forEach(key=>builders[key](pptx,data));
     if(scope==="all")addSummarySlide(pptx,data);
@@ -675,6 +738,14 @@
     return fileName;
   }
 
+
+  function addRefusalExcel(XLSX,workbook,data){
+    const rf=data.refusal,rate=x=>x.total?x.covered/x.total:0;
+    appendJsonSheet(XLSX,workbook,"Refusal Campaigns",rf.byCampaign.map(x=>({Campaign:x.label,"Total refusals":x.total,Covered:x.covered,"Coverage rate":rate(x)})));
+    appendJsonSheet(XLSX,workbook,"Refusal Districts",rf.byDistrict.map(x=>({District:x.label,"Total refusals":x.total,Covered:x.covered,"Coverage rate":rate(x)})));
+    appendJsonSheet(XLSX,workbook,"Refusal Reasons",rf.campLabels.map((c,i)=>({Campaign:c,...Object.fromEntries(rf.campMatrix.map(m=>[m.name,m.values[i]]))})));
+    appendJsonSheet(XLSX,workbook,"Refusal Records",rf.rows.map(r=>({Campaign:r.campaign,District:r.district,UC:r.uc,Reason:r.reason,Status:r.status})));
+  }
 
   function appendJsonSheet(XLSX,workbook,name,rows){
     const content=rows.length?rows:[{Information:"No records available for the selected scope."}];
@@ -749,6 +820,7 @@
     const workbook=XLSX.utils.book_new();
     const builders={
       dashboard:()=>addDashboardExcel(XLSX,workbook,data),
+      refusal:()=>addRefusalExcel(XLSX,workbook,data),
       leftover:()=>addLeftoverExcel(XLSX,workbook,data),
       southKp:()=>addSouthKpExcel(XLSX,workbook,data),
       influencer:()=>addInfluencerExcel(XLSX,workbook,data)
@@ -769,6 +841,13 @@
     return format==="xlsx"?createExcel(scope,data):createPowerPoint(scope,data);
   }
 
+  // "Refusal Profiling" ko export dropdown mein add karo (kisi bhi page par jahan list mein nahi hai)
+  document.querySelectorAll("[data-full-report-scope]").forEach(select=>{
+    if([...select.options].some(o=>o.value==="refusal"))return;
+    const option=document.createElement("option");option.value="refusal";option.textContent="Refusal Profiling";
+    const after=[...select.options].find(o=>o.value==="dashboard");
+    select.insertBefore(option,after?after.nextSibling:null);
+  });
   document.querySelectorAll("[data-full-report-format]").forEach(button=>{
     button.addEventListener("click",async()=>{
       const scopeSelect=document.querySelector("[data-full-report-scope]");
