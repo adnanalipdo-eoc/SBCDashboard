@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SBC Dashboard - Refusal Profiling</title>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/shpjs@4.0.4/dist/shp.min.js"></script>
+
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#fff; --text:#1f2933; --muted:#6b7785; --border:#dde2e8;
+    --primary:#1f4e79; --red:#d62728; --green:#2ca02c; --orange:#ff7f0e; --blue:#1f77b4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding-left:220px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  header{width:calc(100% + 220px);margin-left:-220px;background:var(--primary);color:#fff;padding:14px 24px 14px 244px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+  header h1{margin:0;font-size:1.35rem}
+  header p{margin:2px 0 0;font-size:.85rem;opacity:.85}
+  .site-sidebar{position:fixed;z-index:2000;inset:0 auto 0 0;width:220px;padding:20px 12px;background:#f8f8fc;border-right:1px solid var(--border);
+    box-shadow:2px 0 12px rgba(31,41,51,.08);overflow-y:auto}
+  .site-sidebar nav{display:grid;gap:8px}
+  .side-section-title{margin:5px 6px 0;color:#8993a5;font-size:.68rem;font-weight:800;letter-spacing:.09em}
+  .side-panel{--side-accent:#4f38d1;display:grid;gap:5px;padding:8px;background:#fff;border:1px solid #d9d8eb;border-left:4px solid var(--side-accent);border-radius:12px}
+  .side-panel-export{--side-accent:#2d8272;border-top-color:#c8dfd9;border-right-color:#c8dfd9;border-bottom-color:#c8dfd9}
+  .site-sidebar a,.site-sidebar summary,.site-sidebar button{display:flex;width:100%;min-height:42px;align-items:center;gap:10px;padding:8px 10px;border:1px solid transparent;border-radius:9px;background:#fff;
+    color:var(--text);font:inherit;font-size:.82rem;font-weight:600;text-align:left;text-decoration:none;white-space:nowrap;cursor:pointer}
+  .site-sidebar a:hover,.site-sidebar summary:hover,.site-sidebar button:hover{background:#f2f1ff;border-color:#c8c3f5;color:#4334b1}
+  .site-sidebar a[aria-current="page"]{background:#5429cc;border-color:#5429cc;color:#fff;box-shadow:0 3px 9px rgba(84,41,204,.24)}
+  .site-sidebar .side-icon{flex:0 0 22px;text-align:center;font-size:1.05rem}
+  .site-sidebar .side-caret{margin-left:auto;font-size:1.1rem;line-height:1}
+  .site-sidebar details{min-width:0}
+  .site-sidebar summary{list-style:none}
+  .site-sidebar summary::-webkit-details-marker{display:none}
+  .site-sidebar .side-submenu{display:grid;gap:4px;padding:2px 0 0 28px}
+  .site-sidebar .side-submenu button{min-height:38px;border-color:#c9dfd9;background:#f1f8f6;color:#246f61;font-size:.8rem}
+  .site-sidebar:focus-visible,.site-sidebar a:focus-visible,.site-sidebar button:focus-visible,.site-sidebar summary:focus-visible{outline:2px solid #1f77b4;outline-offset:2px}
+  @media(max-width:700px){
+    body{padding-left:64px}
+    header{width:calc(100% + 64px);margin-left:-64px;padding-left:84px;align-items:flex-start;flex-direction:column}
+    .site-sidebar{width:64px;padding:16px 6px}
+    .site-sidebar nav{gap:7px}
+    .site-sidebar .side-section-title{display:none}
+    .site-sidebar .side-panel{gap:4px;padding:4px;border:0;background:transparent}
+    .site-sidebar a,.site-sidebar summary,.site-sidebar button{justify-content:center;gap:0;padding:9px 4px}
+    .site-sidebar .side-label,.site-sidebar .side-caret{display:none}
+    .site-sidebar .side-submenu{position:fixed;left:64px;top:125px;width:180px;padding:8px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 4px 14px rgba(31,41,51,.16)}
+    .site-sidebar .side-submenu .side-label{display:inline}
+    .site-sidebar .side-submenu button{justify-content:flex-start;gap:10px;padding:8px 10px}
+    .site-sidebar details:not([open]) .side-submenu{display:none}
+  }
+  .filters{position:sticky;top:0;z-index:1000;display:flex;flex-wrap:wrap;gap:12px;align-items:center;
+    background:var(--card);padding:10px 24px;border-bottom:1px solid var(--border)}
+  .filters label.t{font-size:.8rem;color:var(--muted);margin-right:4px}
+  main{padding:18px 24px;max-width:1500px;margin:0 auto}
+  .alert{background:#fde8e8;border:1px solid #f5b5b5;color:#8a1c1c;padding:12px 16px;border-radius:8px;margin-bottom:14px;display:none}
+
+  /* multi-select */
+  .ms{position:relative}
+  .ms-btn,select{font:inherit;font-size:.9rem;padding:7px 12px;border:1px solid var(--border);border-radius:6px;background:#fff;cursor:pointer;min-width:180px;text-align:left}
+  .ms-panel{display:none;position:absolute;top:100%;left:0;margin-top:4px;background:#fff;border:1px solid var(--border);
+    border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.12);min-width:240px;max-height:320px;overflow:auto;padding:8px}
+  .ms.open .ms-panel{display:block}
+  .ms-panel .acts{display:flex;gap:10px;padding:2px 4px 8px;border-bottom:1px solid var(--border);margin-bottom:6px;font-size:.8rem}
+  .ms-panel .acts a{color:var(--primary);cursor:pointer;text-decoration:underline}
+  .ms-panel label{display:flex;gap:8px;align-items:center;padding:4px;font-size:.88rem;cursor:pointer;border-radius:4px}
+  .ms-panel label:hover{background:#f0f4f8}
+
+  /* KPI */
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:18px}
+  .kpi{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px 18px;border-left:5px solid var(--primary)}
+  .kpi .l{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .kpi .v{font-size:2rem;font-weight:700;margin-top:4px}
+  .kpi .s{font-size:.9rem;color:var(--muted);margin-top:2px}
+  .kpi.red{border-left-color:var(--red)} .kpi.green{border-left-color:var(--green)}
+  .kpi.orange{border-left-color:var(--orange)} .kpi.blue{border-left-color:var(--blue)}
+
+  /* tabs */
+  .tabs{display:flex;gap:6px;margin-bottom:14px;border-bottom:2px solid var(--border)}
+  .tab{padding:9px 18px;border:none;background:none;font:inherit;cursor:pointer;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-2px}
+  .tab.active{color:var(--primary);border-bottom-color:var(--primary);font-weight:600}
+  .pane{display:none} .pane.active{display:block}
+
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;margin-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+  .card h3{margin:0 0 10px;font-size:1rem}
+  .card .head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+  .card .head h3{margin:0}
+  .chart-export{display:flex;gap:6px;flex-wrap:wrap}
+  .chart-export-btn{font:inherit;font-size:.74rem;font-weight:600;padding:5px 10px;border:1px solid var(--border);border-radius:6px;
+    background:#fff;color:var(--primary);cursor:pointer;white-space:nowrap}
+  .chart-export-btn:hover{background:#eef3fa;border-color:var(--primary)}
+  .chartbox{position:relative;height:330px}
+  .map{height:600px;border-radius:8px;border:1px solid var(--border)}
+
+  /* leaflet extras */
+  .info{background:rgba(255,255,255,.95);padding:8px 10px;border-radius:6px;box-shadow:0 0 10px rgba(0,0,0,.25);font-size:.8rem;line-height:1.5;max-width:260px}
+  .legend i{display:inline-block;width:18px;height:14px;margin-right:6px;vertical-align:middle;border:1px solid #555}
+  .lbl{background:transparent!important;border:none!important;box-shadow:none!important;font-size:7px;font-weight:600;color:#000!important;
+    text-shadow:none;padding:0;white-space:nowrap;pointer-events:none}
+  .lbl::before{display:none!important}
+  .hide-lbl .lbl{display:none}
+  .dlbl{background:transparent!important;border:none!important;box-shadow:none!important;font-size:11px;font-weight:800;color:#111!important;
+    text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff,0 0 4px #fff;padding:0;white-space:nowrap;pointer-events:none}
+  .dlbl::before{display:none!important}
+  footer{text-align:center;color:var(--muted);font-size:.8rem;padding:18px}
+
+  /* refusal-profiling additions */
+  .note{display:none;margin:0 0 14px;padding:9px 14px;background:#fff;border:1px solid var(--border);border-left:4px solid #0f827b;border-radius:8px;font-size:.82rem;color:var(--muted);line-height:1.5}
+  .head-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#fff}
+  .seg button{font:inherit;font-size:.8rem;font-weight:700;padding:5px 14px;border:0;background:#fff;color:var(--primary);cursor:pointer}
+  .seg button+button{border-left:1px solid var(--border)}
+  .seg button.on{background:var(--primary);color:#fff}
+  .hint{margin:0;font-size:.82rem;color:var(--muted)}
+  .warn{display:none;margin-top:10px;padding:8px 12px;border-radius:8px;background:#fff6e5;border:1px solid #f1d49b;color:#7a5200;font-size:.8rem;line-height:1.45}
+  .mapgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(480px,1fr));gap:16px}
+  .mapc{height:520px;border-radius:8px;border:1px solid var(--border);background:#eef2f6}
+  .pill{font-size:.76rem;font-weight:700;color:#a63603;background:#feedde;border-radius:999px;padding:3px 10px}
+  .empty{color:var(--muted);text-align:center;padding:30px}
+  .dlbl-s{background:transparent!important;border:none!important;box-shadow:none!important;font-size:8px;font-weight:700;color:#111!important;
+    text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;padding:0;white-space:nowrap;pointer-events:none}
+  .dlbl-s::before{display:none!important}
+  @media(max-width:560px){.mapgrid{grid-template-columns:1fr}}
+</style>
+<link rel="stylesheet" href="dashboard-theme.css">
+</head>
+<body>
+
+<body>
+
+<aside class="site-sidebar" aria-label="Dashboard navigation">
+  <nav>
+    <p class="side-section-title">OVERVIEW</p>
+    <div class="side-panel">
+      <a href="index.html" class="side-link" title="PMC and Refusal Clusters"><span class="side-icon" aria-hidden="true">⌂</span><span class="side-label">PMC and Refusal Clusters</span></a>
+      <a href="leftover.html" class="side-link" title="Leftover"><span class="side-icon" aria-hidden="true">▤</span><span class="side-label">Leftover</span></a>
+      <a href="south-kp.html" class="side-link" title="SKP UC Categorization"><span class="side-icon" aria-hidden="true">◈</span><span class="side-label">SKP UC Categorization</span></a>
+      <a href="influencer-orientation.html" class="side-link" title="Influencer Orientation"><span class="side-icon" aria-hidden="true">◎</span><span class="side-label">Influencer Orientation</span></a>
+      <a href="refusal-profiling.html" class="side-link" aria-current="page" title="Refusal Profiling"><span class="side-icon" aria-hidden="true">◐</span><span class="side-label">Refusal Profiling</span></a>
+    </div>
+    <p class="side-section-title">EXPORT DATA</p>
+    <details class="side-panel side-panel-export" open>
+      <summary title="Export data"><span class="side-icon" aria-hidden="true">⇩</span><span class="side-label">Export data</span><span class="side-caret" aria-hidden="true">−</span></summary>
+      <div class="side-submenu">
+        <label class="side-label" style="display:grid;gap:4px;padding:4px 2px;color:#6b7785;font-size:11px">Report scope
+          <select data-full-report-scope aria-label="Select pages for export" style="width:100%;min-width:0;padding:6px;border:1px solid #c9dfd9;border-radius:6px;background:#fff;color:#1f2933;font:inherit">
+            <option value="all">All Pages</option><option value="dashboard">PMC and Refusal Clusters</option><option value="leftover">Leftover</option><option value="southKp">SKP UC Categorization</option><option value="influencer">Influencer Orientation</option>
+          </select>
+        </label>
+        <button type="button" data-full-report-format="pptx" title="Export selected scope as PowerPoint"><span class="side-icon" aria-hidden="true">▧</span><span class="side-label">Report PowerPoint</span></button>
+        <button type="button" data-full-report-format="xlsx" title="Export selected scope as Excel"><span class="side-icon" aria-hidden="true">▦</span><span class="side-label">Report Excel</span></button>
+      </div>
+    </details>
+  </nav>
+</aside>
+
+<header>
+  <div>
+    <h1>SBC Dashboard</h1>
+    <p>Refusal profiling: still refusals by campaign, district and reason</p>
+  </div>
+</header>
+
+<div class="filters">
+  <div><label class="t">Campaign</label><span class="ms" id="msCampaign"></span></div>
+  <div><label class="t">District</label><span class="ms" id="msDistrict"></span></div>
+  <div><label class="t">Year</label><span class="ms" id="msYear"></span></div>
+  <div id="statusWrap" style="display:none"><label class="t">Status</label><span class="ms" id="msStatus"></span></div>
+</div>
+
+<main>
+  <div class="alert" id="alert"></div>
+  <div class="note" id="note"></div>
+
+  <section class="kpis">
+    <div class="kpi red"><div class="l">Still Refusals</div><div class="v" id="kStill">–</div><div class="s" id="kStillS">&nbsp;</div></div>
+    <div class="kpi orange"><div class="l">Districts Affected</div><div class="v" id="kDist">–</div><div class="s" id="kDistS">&nbsp;</div></div>
+    <div class="kpi blue"><div class="l">UCs Affected</div><div class="v" id="kUc">–</div><div class="s" id="kUcS">&nbsp;</div></div>
+    <div class="kpi green"><div class="l">Top Reason of Refusal</div><div class="v" id="kTop" style="font-size:1.25rem;line-height:1.3">–</div><div class="s" id="kTopS">&nbsp;</div></div>
+  </section>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="charts">📈 Charts</button>
+    <button class="tab" data-tab="dmaps">🗺️ District Maps</button>
+    <button class="tab" data-tab="umaps">🗺️ UC Maps</button>
+  </div>
+
+  <!-- Charts -->
+  <div class="pane active" id="pane-charts">
+    <div class="grid2">
+      <div class="card"><div class="head"><h3>Campaign-wise Still Refusals</h3><div class="chart-export" data-chart="chCamp"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
+        <div class="chartbox"><canvas id="chCamp"></canvas></div></div>
+      <div class="card"><div class="head"><h3>District-wise Still Refusals</h3><div class="chart-export" data-chart="chDist"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
+        <div class="chartbox"><canvas id="chDist"></canvas></div></div>
+    </div>
+    <div class="card" style="margin-bottom:16px">
+      <div class="head"><h3>Campaign-wise Reasons of Refusal</h3>
+        <div class="head-r"><div class="seg" data-seg="camp"><button type="button" class="on" data-m="n">#</button><button type="button" data-m="pct">%</button></div>
+        <div class="chart-export" data-chart="chCampReason"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div></div>
+      <div class="chartbox" id="boxCampReason"><canvas id="chCampReason"></canvas></div>
+    </div>
+    <div class="card" style="margin-bottom:16px">
+      <div class="head"><h3>District-wise Reasons of Refusal</h3>
+        <div class="head-r"><div class="seg" data-seg="dist"><button type="button" class="on" data-m="n">#</button><button type="button" data-m="pct">%</button></div>
+        <div class="chart-export" data-chart="chDistReason"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div></div>
+      <div class="chartbox" id="boxDistReason"><canvas id="chDistReason"></canvas></div>
+    </div>
+  </div>
+
+  <!-- District maps -->
+  <div class="pane" id="pane-dmaps">
+    <div class="card" style="margin-bottom:16px"><div class="head"><h3>District-wise Still Refusals by Campaign</h3></div>
+      <p class="hint">One map per selected campaign. All maps share one colour scale so campaigns can be compared. Hover a district for its reasons.</p>
+      <div class="warn" id="warnD"></div></div>
+    <div class="mapgrid" id="gridD"></div>
+  </div>
+
+  <!-- UC maps -->
+  <div class="pane" id="pane-umaps">
+    <div class="card" style="margin-bottom:16px"><div class="head"><h3>UC-wise Still Refusals by Campaign</h3></div>
+      <p class="hint">District names are shown while all districts are selected. Filter to one or more districts to see UC names.</p>
+      <div class="warn" id="warnU"></div></div>
+    <div class="mapgrid" id="gridU"></div>
+  </div>
+</main>
+
+<footer>Source: <a id="srcLink" href="#" target="_blank" rel="noopener noreferrer">Refusal profiling (Google Sheet)</a></footer>
+
+<script>
+/* ===========================================================
+   CONFIG  -  edit sheet link / column names here
+   =========================================================== */
+const SHEET_PUB = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTI6Rm9mew2ZA7-wkiFrSo-zwXFLlJL5MM8JxbU4LU1hItHwkFiLIdxnINKbAx39Q/pub";
+const CONFIG = {
+  sheetCsv: SHEET_PUB + "?gid=1870356159&single=true&output=csv",
+  districtGeo: "data/shp/districts.zip",
+  ucGeo: "data/shp/ucs.zip",
+  // Leave "" to auto-detect from the sheet headers. If a column is picked wrongly,
+  // type its exact header text here (e.g. campaign: "Campaign Name").
+  cols: { campaign: "", district: "", uc: "", year: "", date: "", child: "", reason: "", status: "" },
+  shpCols: { district: "WHO_DIST_N", districtLabel: "MAP_LABEL", ucDistrict: "District", uc: "UC" },
+  maxReasons: 9          // reasons beyond the top N are grouped as "Other" in stacked charts
+};
+
+/* ===========================================================
+   HELPERS
+   =========================================================== */
+const $ = id => document.getElementById(id);
+const fmt = n => Number(n).toLocaleString();
+const pct = (a, b) => b > 0 ? Math.round(a / b * 1000) / 10 : 0;
+const clean = v => String(v ?? "").replace(/\s+/g, " ").trim();
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const alnum = s => String(s ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const sortedTokens = s => String(s ?? "").toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean).sort().join("");
+const pretty = s => { s = clean(s); return s && s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s\-(])([a-z])/g, (m, a, b) => a + b.toUpperCase()) : s; };
+const DISTRICT_LABELS = { DIKHAN: "D.I. Khan", LAKKIMRWT: "Lakki Marwat" };
+function showError(msg){ const el = $("alert"); el.style.display = "block"; el.innerHTML = msg; }
+
+function lev(a, b){
+  const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++){
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}
+function nearest(key, candidates, maxDist){      // unique closest candidate within maxDist, else null
+  let best = null, bd = 1e9, tie = false;
+  candidates.forEach(c => { const d = lev(key, c); if (d < bd){ bd = d; best = c; tie = false; } else if (d === bd) tie = true; });
+  return bd <= maxDist && !tie ? best : null;
+}
+
+const PALETTE = ["#1f4e79", "#d95f02", "#1b9e77", "#7570b3", "#c2185b", "#5a8f1c", "#a67c00", "#0f827b", "#8c564b"];
+const OTHER_COLOR = "#7b8794";
+const RAMP = ["#feedde", "#fd8d3c", "#a63603"];
+function hex2rgb(h){ return [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)); }
+function ramp(stops, t){
+  t = Math.max(0, Math.min(1, t));
+  const n = stops.length - 1, i = Math.min(Math.floor(t * n), n - 1), f = t * n - i;
+  const a = hex2rgb(stops[i]), b = hex2rgb(stops[i + 1]);
+  return "rgb(" + a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(",") + ")";
+}
+
+/* ===========================================================
+   STATE
+   =========================================================== */
+const S = {
+  rows: [], dgeo: [], ugeo: [], meta: {},
+  campaigns: new Set(), districts: new Set(), years: new Set(), statuses: new Set(),
+  allCampaigns: [], allDistricts: [], allYears: [], allStatuses: [],
+  reasonColor: new Map(), dKey: new Map(), ucIndex: new Map(),
+  mode: { camp: "n", dist: "n" }, dirty: { dmaps: true, umaps: true }, tab: "charts"
+};
+const charts = {}, chartExports = {}, liveMaps = { D: [], U: [] };
+const CHART_NAMES = {
+  chCamp: "Campaign-wise_Still_Refusals", chDist: "District-wise_Still_Refusals",
+  chCampReason: "Campaign-wise_Refusal_Reasons", chDistReason: "District-wise_Refusal_Reasons"
+};
+if (window.ChartDataLabels) Chart.register(ChartDataLabels);
+Chart.defaults.font.family = 'system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+Chart.defaults.color = "#64748b";
+Chart.defaults.plugins.legend.labels.usePointStyle = true;
+Chart.defaults.plugins.legend.labels.boxWidth = 9;
+Chart.defaults.plugins.legend.labels.padding = 14;
+Chart.defaults.plugins.tooltip.backgroundColor = "#172b4d";
+Chart.defaults.plugins.tooltip.padding = 11;
+Chart.defaults.plugins.tooltip.cornerRadius = 9;
+
+/* ===========================================================
+   LOADING + COLUMN DETECTION
+   =========================================================== */
+function loadCSV(url){
+  return new Promise((resolve, reject) => {
+    Papa.parse(url, {
+      download: true, header: true, skipEmptyLines: true,
+      complete: r => resolve(r),
+      error: e => reject(new Error("Could not load the Google Sheet (" + (e.message || e) + ")"))
+    });
+  });
+}
+async function loadGeo(path){
+  let gj = await shp(new URL(path, location.href).href);
+  if (Array.isArray(gj)) gj = gj[0];
+  return gj.features || [];
+}
+const hnorm = h => String(h).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+function detectColumns(headers){
+  const H = headers.map(h => ({ h, n: hnorm(h) }));
+  const pick = (manual, tests) => {
+    if (manual) return headers.find(h => hnorm(h) === hnorm(manual)) || null;
+    for (const t of tests){ const f = H.find(x => t.test(x.n)); if (f) return f.h; }
+    return null;
+  };
+  const c = CONFIG.cols;
+  const m = {
+    campaign: pick(c.campaign, [/^campaign$/, /campaign/, /^(round|sia|snid|nid)\b/]),
+    district: pick(c.district, [/^district$/, /^district name$/, /district(?! code| id)/]),
+    uc:       pick(c.uc, [/^uc$/, /^uc name$/, /\buc\b/, /union council/]),
+    year:     pick(c.year, [/^year$/, /\byear\b/]),
+    date:     pick(c.date, [/^date$/, /date/]),
+    child:    pick(c.child, [/^child name$/, /child.*name/, /^name$/, /child/]),
+    reason:   pick(c.reason, [/^reason/, /reason/]),
+    status:   pick(c.status, [/still/, /status/, /outcome|result|convert/])
+  };
+  if (m.status && m.status === m.reason) m.status = null;
+  return m;
+}
+function yearOf(text){
+  const t = clean(text); if (!t) return "";
+  let x = t.match(/\b(20\d{2})\b/); if (x) return x[1];
+  x = t.match(/[\/\-.](\d{2})\s*$/) || t.match(/[A-Za-z]{3,9}[\s\-_']*(\d{2})\b/);
+  return x ? String(2000 + Number(x[1])) : "";
+}
+const MONTHS = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
+function campaignOrderKey(name){
+  const m = String(name).match(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\s\-_/']*(\d{2}|\d{4})\b/i);
+  if (!m) return null;
+  let y = Number(m[2]); if (y < 100) y += 2000;
+  return y * 100 + MONTHS[m[1].toUpperCase()];
+}
+function orderedCampaigns(){
+  const first = new Map(); S.rows.forEach((r, i) => { if (!first.has(r.campaign)) first.set(r.campaign, i); });
+  return [...first.keys()].sort((a, b) => {
+    const ka = campaignOrderKey(a), kb = campaignOrderKey(b);
+    if (ka && kb) return ka - kb;
+    if (ka) return -1; if (kb) return 1;
+    return first.get(a) - first.get(b);
+  });
+}
+
+/* ===========================================================
+   NAME MATCHING (sheet names -> shapefile names)
+   =========================================================== */
+const DISTRICT_ALIASES = {
+  DERAISMAILKHAN: "DIKHAN", DIKHAN: "DIKHAN", DISTRICTDIKHAN: "DIKHAN", LAKKIMARWAT: "LAKKIMRWT", LAKKI: "LAKKIMRWT",
+  BAJAUR: "BAJOUR", ABBOTTABAD: "ABOTABAD", ABBOTABAD: "ABOTABAD", CHARSADDA: "CHARSADA", TORGHAR: "TORGHAR", KOLAIPALAS: "KOLAIPALAS",
+  SOUTHWAZIRISTANLOWER: "WAZIRSLOWER", LOWERSOUTHWAZIRISTAN: "WAZIRSLOWER", SOUTHWAZIRISTANUPPER: "WAZIRSUPPER", UPPERSOUTHWAZIRISTAN: "WAZIRSUPPER",
+  NORTHWAZIRISTAN: "WAZIRN", NWAZIRISTAN: "WAZIRN", WAZIRISTANNORTH: "WAZIRN"
+};
+function buildDistrictIndex(){
+  S.dgeo.forEach(f => {
+    const p = f.properties, name = p[CONFIG.shpCols.district];
+    f.__k = alnum(name);
+    f.__alts = [alnum(name), sortedTokens(name), alnum(p[CONFIG.shpCols.districtLabel]), sortedTokens(p[CONFIG.shpCols.districtLabel])];
+  });
+  S.ugeo.forEach(f => {
+    const p = f.properties;
+    f.__d = alnum(p[CONFIG.shpCols.ucDistrict]); f.__u = alnum(p[CONFIG.shpCols.uc]);
+    if (!S.ucIndex.has(f.__d)) S.ucIndex.set(f.__d, new Map());
+    S.ucIndex.get(f.__d).set(f.__u, f);
+  });
+  const keys = S.dgeo.map(f => f.__k);
+  S.unmatchedDistricts = new Set();
+  new Set(S.rows.map(r => r.district)).forEach(name => {
+    const a = alnum(name), st = sortedTokens(name);
+    let f = S.dgeo.find(g => g.__alts.includes(a) || g.__alts.includes(st));
+    if (!f && DISTRICT_ALIASES[a]) f = S.dgeo.find(g => g.__k === DISTRICT_ALIASES[a]);
+    if (!f){ const near = nearest(a, keys, 2); if (near) f = S.dgeo.find(g => g.__k === near); }
+    if (f) S.dKey.set(name, f.__k); else S.unmatchedDistricts.add(name);
+  });
+}
+const ucCache = new Map();
+function ucKeyFor(row){          // -> "districtKey|ucKey" matching a UC feature, or null
+  const ck = row.district + "|" + row.uc;
+  if (ucCache.has(ck)) return ucCache.get(ck);
+  let res = null;
+  const dk = S.dKey.get(row.district), idx = dk && S.ucIndex.get(dk);
+  if (idx){
+    const a = alnum(row.uc);
+    if (idx.has(a)) res = dk + "|" + a;
+    else { const near = nearest(a, [...idx.keys()], 2); if (near) res = dk + "|" + near; }
+  }
+  ucCache.set(ck, res); return res;
+}
+
+/* ===========================================================
+   FILTERS
+   =========================================================== */
+function filteredRows(){
+  const hasStatus = !!S.meta.status;
+  return S.rows.filter(r => S.campaigns.has(r.campaign) && S.districts.has(r.district) &&
+    S.years.has(r.year) && (!hasStatus || S.statuses.has(r.status)));
+}
+function buildMS(el, label, items, set, onChange){
+  el.className = "ms";
+  el.innerHTML = '<button type="button" class="ms-btn"></button><div class="ms-panel"></div>';
+  const btn = el.querySelector(".ms-btn"), panel = el.querySelector(".ms-panel");
+  const setLabel = () => btn.textContent = label + ": " + (set.size === items.length ? "All" : set.size + " selected") + " ▾";
+  panel.innerHTML = '<div class="acts"><a data-a="all">Select all</a><a data-a="none">Clear</a></div>' +
+    items.map((it, i) => `<label><input type="checkbox" data-i="${i}" ${set.has(it) ? "checked" : ""}> ${esc(it || "(blank)")}</label>`).join("");
+  panel.addEventListener("change", e => {
+    const i = e.target.dataset.i; if (i === undefined) return;
+    e.target.checked ? set.add(items[i]) : set.delete(items[i]);
+    setLabel(); onChange();
+  });
+  panel.addEventListener("click", e => {
+    e.stopPropagation();
+    const a = e.target.dataset.a; if (!a) return;
+    set.clear(); if (a === "all") items.forEach(x => set.add(x));
+    panel.querySelectorAll("input").forEach(cb => cb.checked = a === "all");
+    setLabel(); onChange();
+  });
+  btn.addEventListener("click", e => {
+    document.querySelectorAll(".ms.open").forEach(o => { if (o !== el) o.classList.remove("open"); });
+    el.classList.toggle("open"); e.stopPropagation();
+  });
+  setLabel();
+}
+document.addEventListener("click", () => document.querySelectorAll(".ms.open").forEach(o => o.classList.remove("open")));
+
+/* ===========================================================
+   AGGREGATION
+   =========================================================== */
+function tally(rows, keyFn){                     // key -> { n, reasons: Map }
+  const m = new Map();
+  rows.forEach(r => {
+    const k = keyFn(r); if (k == null) return;
+    if (!m.has(k)) m.set(k, { n: 0, reasons: new Map() });
+    const o = m.get(k); o.n++; o.reasons.set(r.reason, (o.reasons.get(r.reason) || 0) + 1);
+  });
+  return m;
+}
+function reasonSet(rows){                        // top reasons for the current selection
+  const c = new Map(); rows.forEach(r => c.set(r.reason, (c.get(r.reason) || 0) + 1));
+  const sorted = [...c.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  const top = sorted.slice(0, CONFIG.maxReasons);
+  return { top, hasOther: sorted.length > top.length, topSet: new Set(top) };
+}
+const reasonColor = r => r === "Other" ? OTHER_COLOR : (S.reasonColor.get(r) || OTHER_COLOR);
+
+/* ===========================================================
+   CHARTS
+   =========================================================== */
+function drawColumn(id, labels, values, color){
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart($(id), {
+    type: "bar",
+    data: { labels, datasets: [{ label: "Still refusals", data: values, backgroundColor: color }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        datalabels: { color: "#17212B", anchor: "end", align: "end", clip: false, font: { size: 9, weight: "600" }, formatter: v => fmt(v), rotation: labels.length > 18 ? -90 : 0 }
+      },
+      layout: { padding: { top: labels.length > 18 ? 26 : 16 } },
+      scales: {
+        x: { ticks: { autoSkip: false, maxRotation: 90, minRotation: labels.length > 6 ? 90 : 0, font: { size: 9 } }, grid: { display: false } },
+        y: { beginAtZero: true, grid: { color: "#e8eef5" }, ticks: { precision: 0 } }
+      },
+      datasets: { bar: { borderRadius: 7, borderSkipped: false, maxBarThickness: 40 } }
+    }
+  });
+}
+function drawStack(id, labels, reasons, matrix, totals, mode){
+  if (charts[id]) charts[id].destroy();
+  const pctMode = mode === "pct", maxTotal = Math.max(1, ...totals);
+  const datasets = reasons.map((rs, r) => ({
+    label: rs, raw: matrix[r], backgroundColor: reasonColor(rs),
+    data: matrix[r].map((v, i) => pctMode ? (totals[i] ? Math.round(v / totals[i] * 1000) / 10 : 0) : v)
+  }));
+  charts[id] = new Chart($(id), {
+    type: "bar",
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false, indexAxis: "y",
+      plugins: {
+        legend: { position: "bottom" },
+        tooltip: { callbacks: {
+          label: c => `${c.dataset.label}: ${fmt(c.dataset.raw[c.dataIndex])} (${pct(c.dataset.raw[c.dataIndex], totals[c.dataIndex])}%)`,
+          footer: items => "Total: " + fmt(totals[items[0].dataIndex])
+        } },
+        datalabels: {
+          color: "#fff", font: { size: 9, weight: "700" }, anchor: "center", align: "center", clip: true,
+          display: c => { const v = c.dataset.data[c.dataIndex]; return pctMode ? v >= 5 : v >= maxTotal * 0.04; },
+          formatter: v => pctMode ? v + "%" : fmt(v)
+        }
+      },
+      scales: {
+        x: { stacked: true, beginAtZero: true, max: pctMode ? 100 : undefined, grid: { color: "#e8eef5" }, ticks: { callback: v => pctMode ? v + "%" : v, precision: 0 } },
+        y: { stacked: true, grid: { display: false }, ticks: { autoSkip: false, font: { size: 10 } } }
+      },
+      datasets: { bar: { maxBarThickness: 30 } }
+    }
+  });
+}
+function stackExport(firstHeader, labels, reasons, matrix, totals){
+  return {
+    headers: [firstHeader, "Total", ...reasons.map(r => r + " (#)"), ...reasons.map(r => r + " (%)")],
+    rows: labels.map((l, i) => [l, totals[i], ...reasons.map((_, r) => matrix[r][i]), ...reasons.map((_, r) => pct(matrix[r][i], totals[i]))])
+  };
+}
+function stackData(rows, keyFn, order){          // -> labels, reasons, matrix[reason][label], totals
+  const rs = reasonSet(rows), reasons = rs.hasOther ? [...rs.top, "Other"] : rs.top;
+  const t = tally(rows.map(r => ({ ...r, reason: rs.topSet.has(r.reason) ? r.reason : "Other" })), keyFn);
+  const labels = order.filter(l => t.has(l));
+  const matrix = reasons.map(re => labels.map(l => t.get(l).reasons.get(re) || 0));
+  return { labels, reasons, matrix, totals: labels.map(l => t.get(l).n) };
+}
+function renderCharts(rows){
+  const campaigns = orderedCampaigns().filter(c => S.campaigns.has(c));
+  const byCamp = tally(rows, r => r.campaign), byDist = tally(rows, r => r.district);
+  const campLabels = campaigns, campVals = campaigns.map(c => byCamp.get(c)?.n || 0);
+  drawColumn("chCamp", campLabels, campVals, "#e48a38");
+  chartExports.chCamp = { headers: ["Campaign", "Still refusals"], rows: campLabels.map((l, i) => [l, campVals[i]]) };
+
+  const dOrder = [...byDist.entries()].sort((a, b) => b[1].n - a[1].n).map(x => x[0]);
+  drawColumn("chDist", dOrder, dOrder.map(d => byDist.get(d).n), "#1f77b4");
+  chartExports.chDist = { headers: ["District", "Still refusals"], rows: dOrder.map(d => [d, byDist.get(d).n]) };
+
+  const cs = stackData(rows, r => r.campaign, campaigns);
+  $("boxCampReason").style.height = Math.max(300, cs.labels.length * 44 + 110) + "px";
+  drawStack("chCampReason", cs.labels, cs.reasons, cs.matrix, cs.totals, S.mode.camp);
+  chartExports.chCampReason = stackExport("Campaign", cs.labels, cs.reasons, cs.matrix, cs.totals);
+
+  const ds = stackData(rows, r => r.district, dOrder);
+  $("boxDistReason").style.height = Math.max(340, ds.labels.length * 30 + 110) + "px";
+  drawStack("chDistReason", ds.labels, ds.reasons, ds.matrix, ds.totals, S.mode.dist);
+  chartExports.chDistReason = stackExport("District", ds.labels, ds.reasons, ds.matrix, ds.totals);
+}
+function renderScore(rows){
+  const dists = new Set(rows.map(r => r.district)), ucs = new Set(rows.map(r => r.district + "|" + r.uc));
+  const rc = new Map(); rows.forEach(r => rc.set(r.reason, (rc.get(r.reason) || 0) + 1));
+  const top = [...rc.entries()].sort((a, b) => b[1] - a[1])[0];
+  $("kStill").textContent = fmt(rows.length);
+  $("kStillS").textContent = `${new Set(rows.map(r => r.campaign)).size} campaign(s) in selection`;
+  $("kDist").textContent = fmt(dists.size);
+  $("kDistS").textContent = `of ${fmt(S.allDistricts.length)} districts in the data`;
+  $("kUc").textContent = fmt([...ucs].filter(k => !k.endsWith("|")).length);
+  $("kUcS").textContent = "distinct UCs with a still refusal";
+  $("kTop").textContent = top ? top[0] : "–";
+  $("kTopS").textContent = top ? `${fmt(top[1])} children (${pct(top[1], rows.length)}%)` : " ";
+}
+
+/* ===========================================================
+   EXPORT (CSV / Excel for each chart)
+   =========================================================== */
+let xlsxLoadPromise = null;
+function loadXlsx(){
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (!xlsxLoadPromise){
+    xlsxLoadPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+      s.onload = () => window.XLSX ? resolve(window.XLSX) : reject(new Error("Excel library failed to start."));
+      s.onerror = () => reject(new Error("Could not load the Excel library. Check your internet connection."));
+      document.head.appendChild(s);
+    }).catch(e => { xlsxLoadPromise = null; throw e; });
+  }
+  return xlsxLoadPromise;
+}
+const csvEscape = v => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+function downloadCSV(name, headers, rows){
+  const csv = [headers, ...rows].map(r => r.map(csvEscape).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" }));
+  const a = document.createElement("a"); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function exportChart(id, format, btn){
+  const d = chartExports[id];
+  if (!d || !d.rows.length){ alert("No data to export for this chart yet."); return; }
+  const base = (CHART_NAMES[id] || id) + "_" + new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+  if (format === "csv"){ downloadCSV(base + ".csv", d.headers, d.rows); return; }
+  const label = btn.textContent;
+  try {
+    btn.disabled = true; btn.textContent = "...";
+    const X = await loadXlsx(), wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([d.headers, ...d.rows]), "Chart data");
+    X.writeFile(wb, base + ".xlsx");
+  } catch (e){ alert("Excel export failed: " + e.message); }
+  finally { btn.disabled = false; btn.textContent = label; }
+}
+document.querySelectorAll(".chart-export").forEach(el => el.querySelectorAll(".chart-export-btn").forEach(b =>
+  b.addEventListener("click", () => exportChart(el.dataset.chart, b.dataset.format, b))));
+
+/* ===========================================================
+   MAPS  (one map per selected campaign, shared colour scale)
+   =========================================================== */
+function newMap(el, canvas){
+  const map = L.map(el, { zoomSnap: 0.25, preferCanvas: !!canvas, attributionControl: false });
+  const layer = L.layerGroup().addTo(map);
+  const info = L.control({ position: "topright" });
+  info.onAdd = function(){ this._div = L.DomUtil.create("div", "info"); this.update(); return this._div; };
+  info.update = function(html){ this._div.innerHTML = html || "Hover over an area"; };
+  info.addTo(map);
+  const legend = L.control({ position: "bottomright" });
+  legend.onAdd = () => L.DomUtil.create("div", "info legend");
+  legend.addTo(map);
+  return { map, layer, info, legend };
+}
+function legendHtml(max){
+  let h = "<b>Still refusals</b><br>";
+  for (let i = 4; i >= 0; i--){
+    const v = Math.round(max * i / 4);
+    h += `<i style="background:${i === 0 ? "#fff" : ramp(RAMP, 0.08 + 0.92 * (i / 4))}"></i>${i === 0 ? "0" : fmt(v)}<br>`;
+  }
+  return h;
+}
+function infoHtml(name, o){
+  if (!o) return `<b>${esc(name)}</b><br>Still refusals: <b>0</b>`;
+  const top = [...o.reasons.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4)
+    .map(([r, n]) => `${esc(r)}: <b>${fmt(n)}</b> (${pct(n, o.n)}%)`).join("<br>");
+  return `<b>${esc(name)}</b><br>Still refusals: <b>${fmt(o.n)}</b><br><span style="color:#64748b">Top reasons</span><br>${top}`;
+}
+function drawLayer(m, feats, keyOf, nameOf, agg, max, o){
+  const color = v => !v ? "#fff" : ramp(RAMP, 0.08 + 0.92 * v / max);
+  const gj = L.geoJSON({ type: "FeatureCollection", features: feats }, {
+    style: f => { const v = agg.get(keyOf(f))?.n || 0; return { fillColor: color(v), color: o.stroke, weight: o.weight, fillOpacity: v ? 0.92 : 1 }; },
+    onEachFeature: (f, layer) => {
+      const a = agg.get(keyOf(f)), nm = nameOf(f);
+      if (o.labels) layer.bindTooltip(esc(nm), { permanent: true, direction: "center", className: o.labelClass });
+      layer.on({
+        mouseover: e => { e.target.setStyle({ weight: 2.5, color: "#000" }); e.target.bringToFront(); m.info.update(infoHtml(nm, a)); },
+        mouseout: e => { gj.resetStyle(e.target); m.info.update(); }
+      });
+    }
+  }).addTo(m.layer);
+  return gj.getBounds();
+}
+function outlines(m, feats, withNames){
+  L.geoJSON({ type: "FeatureCollection", features: feats }, {
+    style: { color: "#1f2933", weight: 2, fill: false }, interactive: false,
+    onEachFeature: (f, layer) => { if (withNames) layer.bindTooltip(esc(distName(f)), { permanent: true, direction: "center", className: "dlbl-s" }); }
+  }).addTo(m.layer);
+}
+const distName = f => { const p = f.properties; return DISTRICT_LABELS[alnum(p[CONFIG.shpCols.district])] || pretty(p[CONFIG.shpCols.districtLabel] || p[CONFIG.shpCols.district]); };
+function clearMaps(kind){ liveMaps[kind].forEach(m => m.map.remove()); liveMaps[kind] = []; $(kind === "D" ? "gridD" : "gridU").innerHTML = ""; }
+function mapCard(host, title, n){
+  const card = document.createElement("div"); card.className = "card";
+  card.innerHTML = `<div class="head"><h3>${esc(title)}</h3><span class="pill">${fmt(n)} still refusals</span></div><div class="mapc"></div>`;
+  host.appendChild(card); return card.querySelector(".mapc");
+}
+function warnText(el, unmatched, total, what){
+  const names = [...unmatched.entries()].sort((a, b) => b[1] - a[1]);
+  const lost = names.reduce((s, x) => s + x[1], 0);
+  el.style.display = lost ? "block" : "none";
+  if (lost) el.innerHTML = `${fmt(lost)} of ${fmt(total)} records could not be placed on the map because the ${what} name does not match the boundary file: ` +
+    esc(names.slice(0, 8).map(([n, c]) => `${n} (${c})`).join(", ")) + (names.length > 8 ? ` and ${names.length - 8} more` : "") + ". They are still counted in the charts.";
+}
+function renderDMaps(){
+  clearMaps("D");
+  const rows = filteredRows(), host = $("gridD"), campaigns = orderedCampaigns().filter(c => S.campaigns.has(c));
+  const unmatched = new Map();
+  const per = campaigns.map(c => {
+    const cr = rows.filter(r => r.campaign === c);
+    cr.forEach(r => { if (!S.dKey.has(r.district)) unmatched.set(r.district, (unmatched.get(r.district) || 0) + 1); });
+    return { c, n: cr.length, agg: tally(cr, r => S.dKey.get(r.district) ?? null) };
+  });
+  const max = Math.max(1, ...per.flatMap(p => [...p.agg.values()].map(o => o.n)));
+  warnText($("warnD"), unmatched, rows.length, "district");
+  if (!per.length){ host.innerHTML = '<div class="card empty">Select at least one campaign.</div>'; return; }
+  per.forEach(p => {
+    const m = newMap(mapCard(host, p.c, p.n), false); liveMaps.D.push(m);
+    const b = drawLayer(m, S.dgeo, f => f.__k, distName, p.agg, max, { stroke: "#334155", weight: 1, labels: true, labelClass: "dlbl-s" });
+    m.map.fitBounds(b, { padding: [6, 6] }); m.legend.getContainer().innerHTML = legendHtml(max);
+  });
+}
+function renderUMaps(){
+  clearMaps("U");
+  const rows = filteredRows(), host = $("gridU"), campaigns = orderedCampaigns().filter(c => S.campaigns.has(c));
+  const filtered = S.districts.size < S.allDistricts.length;
+  const dset = new Set([...S.districts].map(d => S.dKey.get(d)).filter(Boolean));
+  const feats = filtered ? S.ugeo.filter(f => dset.has(f.__d)) : S.ugeo;
+  const dFeats = filtered ? S.dgeo.filter(f => dset.has(f.__k)) : S.dgeo;
+  const unmatched = new Map();
+  const per = campaigns.map(c => {
+    const cr = rows.filter(r => r.campaign === c);
+    cr.forEach(r => { if (!ucKeyFor(r)){ const k = r.district + " / " + (r.uc || "blank UC"); unmatched.set(k, (unmatched.get(k) || 0) + 1); } });
+    return { c, n: cr.length, agg: tally(cr, ucKeyFor) };
+  });
+  const max = Math.max(1, ...per.flatMap(p => [...p.agg.values()].map(o => o.n)));
+  warnText($("warnU"), unmatched, rows.length, "UC");
+  if (!per.length || !feats.length){ host.innerHTML = '<div class="card empty">Nothing to show for this selection.</div>'; return; }
+  per.forEach(p => {
+    const m = newMap(mapCard(host, p.c, p.n), true); liveMaps.U.push(m);
+    const b = drawLayer(m, feats, f => f.__d + "|" + f.__u, f => f.properties[CONFIG.shpCols.uc], p.agg, max,
+      { stroke: "#8a95a3", weight: 0.6, labels: filtered, labelClass: "lbl" });
+    outlines(m, dFeats, !filtered);
+    m.map.fitBounds(b, { padding: [6, 6] }); m.legend.getContainer().innerHTML = legendHtml(max);
+  });
+}
+function renderActiveMaps(){
+  if (S.tab === "dmaps" && S.dirty.dmaps){ renderDMaps(); S.dirty.dmaps = false; }
+  if (S.tab === "umaps" && S.dirty.umaps){ renderUMaps(); S.dirty.umaps = false; }
+}
+
+/* ===========================================================
+   RENDER / TABS / SEGMENTS
+   =========================================================== */
+function render(){
+  const rows = filteredRows();
+  renderScore(rows); renderCharts(rows);
+  S.dirty.dmaps = S.dirty.umaps = true; renderActiveMaps();
+}
+document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => {
+  S.tab = b.dataset.tab;
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("active", p.id === "pane-" + S.tab));
+  renderActiveMaps();
+}));
+document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e => {
+  const m = e.target.dataset.m; if (!m) return;
+  S.mode[seg.dataset.seg] = m;
+  seg.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === e.target));
+  renderCharts(filteredRows());
+}));
+
+/* ===========================================================
+   INIT
+   =========================================================== */
+(async function init(){
+  $("srcLink").href = SHEET_PUB.replace(/\/pub$/, "/pubhtml");
+  try {
+    const [res, dgeo, ugeo] = await Promise.all([
+      loadCSV(CONFIG.sheetCsv + "&t=" + Date.now()),
+      loadGeo(CONFIG.districtGeo),
+      loadGeo(CONFIG.ucGeo).catch(e => { showError("UC boundaries could not be loaded; UC maps will be empty."); return []; })
+    ]);
+    S.dgeo = dgeo; S.ugeo = ugeo;
+    const headers = res.meta.fields || [], m = S.meta = detectColumns(headers);
+    const missing = ["campaign", "district"].filter(k => !m[k]);
+    if (missing.length) throw new Error("Could not find the " + missing.join(" / ") + " column in the sheet. Headers found: " + headers.map(h => "“" + h + "”").join(", ") +
+      ". Set the exact header text in CONFIG.cols.");
+    console.info("Detected columns:", m);
+
+    let dropped = 0;
+    S.rows = res.data.map(r => {
+      const campaign = clean(r[m.campaign]), district = clean(r[m.district]);
+      const hasChild = !m.child || clean(r[m.child]) !== "";
+      if (!campaign || !district || !hasChild){ dropped++; return null; }
+      const campYear = yearOf(campaign);
+      return {
+        campaign, district, uc: m.uc ? clean(r[m.uc]) : "",
+        reason: (m.reason && clean(r[m.reason])) || "Not recorded",
+        status: m.status ? clean(r[m.status]) : "",
+        year: (m.year && yearOf(r[m.year])) || (m.date && yearOf(r[m.date])) || campYear || "Unknown"
+      };
+    }).filter(Boolean);
+    if (!S.rows.length) throw new Error("The sheet has no usable rows (need Campaign, District and a non-blank Child Name).");
+
+    // stable colour per reason (largest overall gets the first colour)
+    const rc = new Map(); S.rows.forEach(r => rc.set(r.reason, (rc.get(r.reason) || 0) + 1));
+    [...rc.entries()].sort((a, b) => b[1] - a[1]).forEach(([r], i) => S.reasonColor.set(r, i < PALETTE.length ? PALETTE[i] : OTHER_COLOR));
+
+    buildDistrictIndex();
+    S.allCampaigns = orderedCampaigns();
+    S.allDistricts = [...new Set(S.rows.map(r => r.district))].sort((a, b) => a.localeCompare(b));
+    S.allYears = [...new Set(S.rows.map(r => r.year))].sort();
+    S.allCampaigns.forEach(x => S.campaigns.add(x)); S.allDistricts.forEach(x => S.districts.add(x)); S.allYears.forEach(x => S.years.add(x));
+
+    // "Still refusal" status: pre-select values that look like still-refusing, otherwise everything
+    let statusNote = "";
+    if (m.status){
+      S.allStatuses = [...new Set(S.rows.map(r => r.status))].sort();
+      const yesNo = /still|\?/i.test(m.status) && S.allStatuses.some(v => /^(yes|y|true|1)$/i.test(v));
+      const isStill = v => yesNo ? /^(yes|y|true|1)$/i.test(v)
+        : /still|refus|pending|unresolved|not\s*(convert|accept|vaccin)/i.test(v) && !/convert|accepted|resolved|vaccinated|covered|done|complete/i.test(v);
+      const pre = S.allStatuses.filter(isStill);
+      (pre.length ? pre : S.allStatuses).forEach(v => S.statuses.add(v));
+      $("statusWrap").style.display = "";
+      buildMS($("msStatus"), "Status", S.allStatuses, S.statuses, render);
+      statusNote = pre.length ? ` Only records with <b>${esc(m.status)}</b> = ${esc([...S.statuses].map(v => v || "(blank)").join(", "))} are counted (change this with the Status filter).`
+        : ` No status value looked like “still refusal”, so all <b>${esc(m.status)}</b> values are included. Use the Status filter to narrow.`;
+    } else statusNote = " No status column was found, so every record is counted as a still refusal.";
+    $("note").innerHTML = `Count = records with a Child Name${m.child ? " (<b>" + esc(m.child) + "</b>)" : ""}.` + statusNote +
+      (dropped ? ` ${fmt(dropped)} blank rows were ignored.` : "") +
+      (S.unmatchedDistricts.size ? ` Not on map: ${esc([...S.unmatchedDistricts].join(", "))}.` : "");
+    $("note").style.display = "block";
+
+    buildMS($("msCampaign"), "Campaign", S.allCampaigns, S.campaigns, render);
+    buildMS($("msDistrict"), "District", S.allDistricts, S.districts, render);
+    buildMS($("msYear"), "Year", S.allYears, S.years, render);
+    render();
+  } catch (err){
+    console.error(err);
+    showError("<b>Error:</b> " + esc(err.message) + "<br>Open this page through a web server (GitHub Pages or <code>python -m http.server</code>), not by double-clicking the file.");
+  }
+})();
+</script>
+<script src="dashboard-export.js"></script>
+</body>
+</html>
