@@ -177,7 +177,6 @@
   <div><label class="t">Campaign</label><span class="ms" id="msCampaign"></span></div>
   <div><label class="t">District</label><span class="ms" id="msDistrict"></span></div>
   <div><label class="t">Year</label><span class="ms" id="msYear"></span></div>
-  <div id="statusWrap" style="display:none"><label class="t">Status</label><span class="ms" id="msStatus"></span></div>
 </div>
 
 <main>
@@ -200,9 +199,9 @@
   <!-- Charts -->
   <div class="pane active" id="pane-charts">
     <div class="grid2">
-      <div class="card"><div class="head"><h3>Campaign-wise Still Refusals</h3><div class="chart-export" data-chart="chCamp"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
+      <div class="card"><div class="head"><h3>Campaign-wise Refusals: Still vs Covered</h3><div class="chart-export" data-chart="chCamp"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
         <div class="chartbox"><canvas id="chCamp"></canvas></div></div>
-      <div class="card"><div class="head"><h3>District-wise Still Refusals</h3><div class="chart-export" data-chart="chDist"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
+      <div class="card"><div class="head"><h3>District-wise Refusals: Still vs Covered</h3><div class="chart-export" data-chart="chDist"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
         <div class="chartbox"><canvas id="chDist"></canvas></div></div>
     </div>
     <div class="card" style="margin-bottom:16px">
@@ -251,6 +250,11 @@ const CONFIG = {
   // type its exact header text here (e.g. campaign: "Campaign Name").
   cols: { campaign: "", district: "", uc: "", year: "", date: "", child: "", reason: "", status: "" },
   shpCols: { district: "WHO_DIST_N", districtLabel: "MAP_LABEL", ucDistrict: "District", uc: "UC" },
+  // Optional: list exact status values if auto-detection guesses wrong, e.g.
+  // statusMap: { still: ["Still Refused"], covered: ["Vaccinated"] }
+  statusMap: { still: [], covered: [] },
+  // What the maps count: "total" = every refusal record (still + covered), "still" = still refusals only
+  mapBasis: "total",
   maxReasons: 9          // reasons beyond the top N are grouped as "Other" in stacked charts
 };
 
@@ -300,8 +304,8 @@ function ramp(stops, t){
    =========================================================== */
 const S = {
   rows: [], dgeo: [], ugeo: [], meta: {},
-  campaigns: new Set(), districts: new Set(), years: new Set(), statuses: new Set(),
-  allCampaigns: [], allDistricts: [], allYears: [], allStatuses: [],
+  campaigns: new Set(), districts: new Set(), years: new Set(),
+  allCampaigns: [], allDistricts: [], allYears: [],
   reasonColor: new Map(), dKey: new Map(), ucIndex: new Map(),
   mode: { camp: "n", dist: "n" }, dirty: { dmaps: true, umaps: true }, tab: "charts"
 };
@@ -430,10 +434,22 @@ function ucKeyFor(row){          // -> "districtKey|ucKey" matching a UC feature
 /* ===========================================================
    FILTERS
    =========================================================== */
-function filteredRows(){
-  const hasStatus = !!S.meta.status;
-  return S.rows.filter(r => S.campaigns.has(r.campaign) && S.districts.has(r.district) &&
-    S.years.has(r.year) && (!hasStatus || S.statuses.has(r.status)));
+function filteredRows(){          // every record in the selection, still refused or covered
+  return S.rows.filter(r => S.campaigns.has(r.campaign) && S.districts.has(r.district) && S.years.has(r.year));
+}
+const stillOf = rows => rows.filter(r => r.cls === "still");
+function classify(status){        // -> "still" | "covered" | "other"
+  if (!S.meta.status) return "still";
+  const v = clean(status), low = v.toLowerCase(), has = list => (list || []).some(x => clean(x).toLowerCase() === low);
+  if (has(CONFIG.statusMap.still)) return "still";
+  if (has(CONFIG.statusMap.covered)) return "covered";
+  if (!v) return "other";
+  if (/^(yes|y|true|1)$/i.test(v)) return "still";
+  if (/^(no|n|false|0)$/i.test(v)) return "covered";
+  if (/not\s*(vaccinat|covered|convert|accept)|unvaccinat/i.test(v)) return "still";
+  if (/vaccinat|covered|convert|accept|resolved|done|complete/i.test(v)) return "covered";
+  if (/still|refus|pending|unresolved/i.test(v)) return "still";
+  return "other";
 }
 function buildMS(el, label, items, set, onChange){
   el.className = "ms";
@@ -485,23 +501,23 @@ const reasonColor = r => r === "Other" ? OTHER_COLOR : (S.reasonColor.get(r) || 
 /* ===========================================================
    CHARTS
    =========================================================== */
-function drawColumn(id, labels, values, color){
+function drawColumn(id, labels, series){
   if (charts[id]) charts[id].destroy();
   charts[id] = new Chart($(id), {
     type: "bar",
-    data: { labels, datasets: [{ label: "Still refusals", data: values, backgroundColor: color }] },
+    data: { labels, datasets: series.map(s => ({ label: s.label, data: s.data, backgroundColor: s.color })) },
     options: {
       responsive: true, maintainAspectRatio: false,
       plugins: {
-        legend: { display: false },
-        datalabels: { color: "#17212B", anchor: "end", align: "end", clip: false, font: { size: 9, weight: "600" }, formatter: v => fmt(v), rotation: labels.length > 18 ? -90 : 0 }
+        legend: { display: series.length > 1, position: "bottom" },
+        datalabels: { color: "#17212B", anchor: "end", align: "end", clip: false, font: { size: 9, weight: "600" }, formatter: v => fmt(v), rotation: labels.length > 12 ? -90 : 0 }
       },
-      layout: { padding: { top: labels.length > 18 ? 26 : 16 } },
+      layout: { padding: { top: labels.length > 12 ? 30 : 16 } },
       scales: {
         x: { ticks: { autoSkip: false, maxRotation: 90, minRotation: labels.length > 6 ? 90 : 0, font: { size: 9 } }, grid: { display: false } },
         y: { beginAtZero: true, grid: { color: "#e8eef5" }, ticks: { precision: 0 } }
       },
-      datasets: { bar: { borderRadius: 7, borderSkipped: false, maxBarThickness: 40 } }
+      datasets: { bar: { borderRadius: 6, borderSkipped: false, maxBarThickness: 34 } }
     }
   });
 }
@@ -550,23 +566,32 @@ function stackData(rows, keyFn, order){          // -> labels, reasons, matrix[r
   const matrix = reasons.map(re => labels.map(l => t.get(l).reasons.get(re) || 0));
   return { labels, reasons, matrix, totals: labels.map(l => t.get(l).n) };
 }
-function renderCharts(rows){
+function renderCharts(allRows){
+  const rows = stillOf(allRows), hasCov = !!S.meta.status;
   const campaigns = orderedCampaigns().filter(c => S.campaigns.has(c));
   const byCamp = tally(rows, r => r.campaign), byDist = tally(rows, r => r.district);
-  const campLabels = campaigns, campVals = campaigns.map(c => byCamp.get(c)?.n || 0);
-  drawColumn("chCamp", campLabels, campVals, "#e48a38");
-  chartExports.chCamp = { headers: ["Campaign", "Still refusals"], rows: campLabels.map((l, i) => [l, campVals[i]]) };
+  const covRows = allRows.filter(r => r.cls === "covered");
+  const covCamp = tally(covRows, r => r.campaign), covDist = tally(covRows, r => r.district);
+  const mk = (st, cv) => [{ label: "Still refusals", data: st, color: "#e48a38" }, ...(hasCov ? [{ label: "Covered", data: cv, color: "#2ca02c" }] : [])];
+  const campStill = campaigns.map(c => byCamp.get(c)?.n || 0), campCov = campaigns.map(c => covCamp.get(c)?.n || 0);
+  drawColumn("chCamp", campaigns, mk(campStill, campCov));
+  chartExports.chCamp = { headers: ["Campaign", "Still refusals", ...(hasCov ? ["Covered", "Covered %"] : [])],
+    rows: campaigns.map((l, i) => [l, campStill[i], ...(hasCov ? [campCov[i], pct(campCov[i], campCov[i] + campStill[i])] : [])]) };
 
-  const dOrder = [...byDist.entries()].sort((a, b) => b[1].n - a[1].n).map(x => x[0]);
-  drawColumn("chDist", dOrder, dOrder.map(d => byDist.get(d).n), "#1f77b4");
-  chartExports.chDist = { headers: ["District", "Still refusals"], rows: dOrder.map(d => [d, byDist.get(d).n]) };
+  const dNames = [...new Set(allRows.map(r => r.district))];
+  const dOrder = dNames.sort((a, b) => (byDist.get(b)?.n || 0) - (byDist.get(a)?.n || 0) || (covDist.get(b)?.n || 0) - (covDist.get(a)?.n || 0));
+  const dStill = dOrder.map(d => byDist.get(d)?.n || 0), dCov = dOrder.map(d => covDist.get(d)?.n || 0);
+  drawColumn("chDist", dOrder, mk(dStill, dCov));
+  chartExports.chDist = { headers: ["District", "Still refusals", ...(hasCov ? ["Covered", "Covered %"] : [])],
+    rows: dOrder.map((l, i) => [l, dStill[i], ...(hasCov ? [dCov[i], pct(dCov[i], dCov[i] + dStill[i])] : [])]) };
+  const reasonOrder = dOrder.filter(d => byDist.has(d));
 
   const cs = stackData(rows, r => r.campaign, campaigns);
   $("boxCampReason").style.height = Math.max(300, cs.labels.length * 44 + 110) + "px";
   drawStack("chCampReason", cs.labels, cs.reasons, cs.matrix, cs.totals, S.mode.camp);
   chartExports.chCampReason = stackExport("Campaign", cs.labels, cs.reasons, cs.matrix, cs.totals);
 
-  const ds = stackData(rows, r => r.district, dOrder);
+  const ds = stackData(rows, r => r.district, reasonOrder);
   $("boxDistReason").style.height = Math.max(340, ds.labels.length * 30 + 110) + "px";
   drawStack("chDistReason", ds.labels, ds.reasons, ds.matrix, ds.totals, S.mode.dist);
   chartExports.chDistReason = stackExport("District", ds.labels, ds.reasons, ds.matrix, ds.totals);
@@ -641,22 +666,29 @@ function newMap(el, canvas){
   legend.addTo(map);
   return { map, layer, info, legend };
 }
-function legendHtml(max){
-  let h = "<b>Still refusals</b><br>";
-  for (let i = 4; i >= 0; i--){
-    const v = Math.round(max * i / 4);
-    h += `<i style="background:${i === 0 ? "#fff" : ramp(RAMP, 0.08 + 0.92 * (i / 4))}"></i>${i === 0 ? "0" : fmt(v)}<br>`;
+function makeScale(max){                          // up to 5 whole-number classes that always fit the data
+  const n = Math.max(1, Math.min(5, max)), classes = [];
+  let lo = 1;
+  for (let k = 1; k <= n; k++){
+    const hi = k === n ? max : Math.ceil(max * k / n);
+    if (hi >= lo){ classes.push({ lo, hi }); lo = hi + 1; }
   }
-  return h;
+  classes.forEach((c, i) => c.color = ramp(RAMP, classes.length === 1 ? 0.7 : 0.12 + 0.88 * i / (classes.length - 1)));
+  return { max, classes, color: v => !v ? "#fff" : (classes.find(c => v >= c.lo && v <= c.hi) || classes[classes.length - 1]).color };
+}
+function legendHtml(sc){
+  let h = "<b>Refusal records</b><br>";
+  [...sc.classes].reverse().forEach(c => { h += `<i style="background:${c.color}"></i>${c.lo === c.hi ? fmt(c.lo) : fmt(c.lo) + " – " + fmt(c.hi)}<br>`; });
+  return h + '<i style="background:#fff"></i>0';
 }
 function infoHtml(name, o){
-  if (!o) return `<b>${esc(name)}</b><br>Still refusals: <b>0</b>`;
+  if (!o) return `<b>${esc(name)}</b><br>Refusals: <b>0</b>`;
   const top = [...o.reasons.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4)
     .map(([r, n]) => `${esc(r)}: <b>${fmt(n)}</b> (${pct(n, o.n)}%)`).join("<br>");
-  return `<b>${esc(name)}</b><br>Still refusals: <b>${fmt(o.n)}</b><br><span style="color:#64748b">Top reasons</span><br>${top}`;
+  return `<b>${esc(name)}</b><br>Refusals: <b>${fmt(o.n)}</b><br><span style="color:#64748b">Top reasons</span><br>${top}`;
 }
-function drawLayer(m, feats, keyOf, nameOf, agg, max, o){
-  const color = v => !v ? "#fff" : ramp(RAMP, 0.08 + 0.92 * v / max);
+function drawLayer(m, feats, keyOf, nameOf, agg, sc, o){
+  const color = sc.color;
   const gj = L.geoJSON({ type: "FeatureCollection", features: feats }, {
     style: f => { const v = agg.get(keyOf(f))?.n || 0; return { fillColor: color(v), color: o.stroke, weight: o.weight, fillOpacity: v ? 0.92 : 1 }; },
     onEachFeature: (f, layer) => {
@@ -680,7 +712,7 @@ const distName = f => { const p = f.properties; return DISTRICT_LABELS[alnum(p[C
 function clearMaps(kind){ liveMaps[kind].forEach(m => m.map.remove()); liveMaps[kind] = []; $(kind === "D" ? "gridD" : "gridU").innerHTML = ""; }
 function mapCard(host, title, n){
   const card = document.createElement("div"); card.className = "card";
-  card.innerHTML = `<div class="head"><h3>${esc(title)}</h3><span class="pill">${fmt(n)} still refusals</span></div><div class="mapc"></div>`;
+  card.innerHTML = `<div class="head"><h3>${esc(title)}</h3><span class="pill">${fmt(n)} refusals</span></div><div class="mapc"></div>`;
   host.appendChild(card); return card.querySelector(".mapc");
 }
 function warnText(el, unmatched, total, what){
@@ -690,9 +722,10 @@ function warnText(el, unmatched, total, what){
   if (lost) el.innerHTML = `${fmt(lost)} of ${fmt(total)} records could not be placed on the map because the ${what} name does not match the boundary file: ` +
     esc(names.slice(0, 8).map(([n, c]) => `${n} (${c})`).join(", ")) + (names.length > 8 ? ` and ${names.length - 8} more` : "") + ". They are still counted in the charts.";
 }
+const mapRows = () => CONFIG.mapBasis === "still" ? stillOf(filteredRows()) : filteredRows();
 function renderDMaps(){
   clearMaps("D");
-  const rows = filteredRows(), host = $("gridD"), campaigns = orderedCampaigns().filter(c => S.campaigns.has(c));
+  const rows = mapRows(), host = $("gridD"), campaigns = orderedCampaigns().filter(c => S.campaigns.has(c));
   const unmatched = new Map();
   const per = campaigns.map(c => {
     const cr = rows.filter(r => r.campaign === c);
@@ -700,17 +733,18 @@ function renderDMaps(){
     return { c, n: cr.length, agg: tally(cr, r => S.dKey.get(r.district) ?? null) };
   });
   const max = Math.max(1, ...per.flatMap(p => [...p.agg.values()].map(o => o.n)));
+  const scale = makeScale(max);
   warnText($("warnD"), unmatched, rows.length, "district");
   if (!per.length){ host.innerHTML = '<div class="card empty">Select at least one campaign.</div>'; return; }
   per.forEach(p => {
     const m = newMap(mapCard(host, p.c, p.n), false); liveMaps.D.push(m);
-    const b = drawLayer(m, S.dgeo, f => f.__k, distName, p.agg, max, { stroke: "#334155", weight: 1, labels: true, labelClass: "dlbl-s" });
-    m.map.fitBounds(b, { padding: [6, 6] }); m.legend.getContainer().innerHTML = legendHtml(max);
+    const b = drawLayer(m, S.dgeo, f => f.__k, distName, p.agg, scale, { stroke: "#334155", weight: 1, labels: true, labelClass: "dlbl-s" });
+    m.map.fitBounds(b, { padding: [6, 6] }); m.legend.getContainer().innerHTML = legendHtml(scale);
   });
 }
 function renderUMaps(){
   clearMaps("U");
-  const rows = filteredRows(), host = $("gridU"), campaigns = orderedCampaigns().filter(c => S.campaigns.has(c));
+  const rows = mapRows(), host = $("gridU"), campaigns = orderedCampaigns().filter(c => S.campaigns.has(c));
   const filtered = S.districts.size < S.allDistricts.length;
   const dset = new Set([...S.districts].map(d => S.dKey.get(d)).filter(Boolean));
   const feats = filtered ? S.ugeo.filter(f => dset.has(f.__d)) : S.ugeo;
@@ -722,14 +756,15 @@ function renderUMaps(){
     return { c, n: cr.length, agg: tally(cr, ucKeyFor) };
   });
   const max = Math.max(1, ...per.flatMap(p => [...p.agg.values()].map(o => o.n)));
+  const scale = makeScale(max);
   warnText($("warnU"), unmatched, rows.length, "UC");
   if (!per.length || !feats.length){ host.innerHTML = '<div class="card empty">Nothing to show for this selection.</div>'; return; }
   per.forEach(p => {
     const m = newMap(mapCard(host, p.c, p.n), true); liveMaps.U.push(m);
-    const b = drawLayer(m, feats, f => f.__d + "|" + f.__u, f => f.properties[CONFIG.shpCols.uc], p.agg, max,
+    const b = drawLayer(m, feats, f => f.__d + "|" + f.__u, f => f.properties[CONFIG.shpCols.uc], p.agg, scale,
       { stroke: "#8a95a3", weight: 0.6, labels: filtered, labelClass: "lbl" });
     outlines(m, dFeats, !filtered);
-    m.map.fitBounds(b, { padding: [6, 6] }); m.legend.getContainer().innerHTML = legendHtml(max);
+    m.map.fitBounds(b, { padding: [6, 6] }); m.legend.getContainer().innerHTML = legendHtml(scale);
   });
 }
 function renderActiveMaps(){
@@ -745,19 +780,23 @@ function renderCheck(){
   const order = orderedCampaigns(); names.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
   const tr = names.map(c => {
     const s = S.stats.get(c) || { raw: 0, noDist: 0, noChild: 0 }, kept = S.rows.filter(r => r.campaign === c);
-    const hidden = S.meta.status ? kept.filter(r => !S.statuses.has(r.status)).length : 0;
-    const sv = new Map(); kept.forEach(r => sv.set(r.status || "(blank)", (sv.get(r.status || "(blank)") || 0) + 1));
-    const svt = S.meta.status ? [...sv.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => esc(k) + " " + v).join("; ") : "-";
-    const counted = kept.length - hidden;
-    return `<tr class="${counted === 0 ? "bad" : ""}"><td>${esc(c)}</td><td>${fmt(s.raw)}</td><td>${fmt(s.noDist)}</td><td>${fmt(s.noChild)}</td><td>${fmt(hidden)}</td><td>${fmt(counted)}</td><td>${svt}</td></tr>`;
+    const n = k => kept.filter(r => r.cls === k).length;
+    return `<tr class="${n("still") === 0 ? "bad" : ""}"><td>${esc(c)}</td><td>${fmt(s.raw)}</td><td>${fmt(s.noDist)}</td><td>${fmt(s.noChild)}</td><td>${fmt(n("still"))}</td><td>${fmt(n("covered"))}</td><td>${fmt(n("other"))}</td></tr>`;
   }).join("");
-  $("chkBody").innerHTML = `<table><tr><th>Campaign</th><th>Rows in sheet</th><th>No District</th><th>No Child Name</th><th>Hidden by Status filter</th><th>Counted</th><th>Status values</th></tr>${tr}</table>`;
+  let map = "";
+  if (S.meta.status){
+    const g = { still: new Map(), covered: new Map(), other: new Map() };
+    S.rows.forEach(r => g[r.cls].set(r.status || "(blank)", (g[r.cls].get(r.status || "(blank)") || 0) + 1));
+    const list = k => [...g[k].entries()].sort((a, b) => b[1] - a[1]).map(([v, c]) => esc(v) + " (" + fmt(c) + ")").join(", ") || "none";
+    map = `<p style="margin:8px 0 0;color:#64748b">Column <b>${esc(S.meta.status)}</b>. Still refused = ${list("still")}. Covered = ${list("covered")}. Not counted = ${list("other")}.</p>`;
+  }
+  $("chkBody").innerHTML = `<table><tr><th>Campaign</th><th>Rows in sheet</th><th>No District</th><th>No Child Name</th><th>Still refused</th><th>Covered</th><th>Other / blank status</th></tr>${tr}</table>` + map;
   $("chk").style.display = "";
 }
 function render(){
   renderCheck();
   const rows = filteredRows();
-  renderScore(rows); renderCharts(rows);
+  renderScore(stillOf(rows)); renderCharts(rows);
   S.dirty.dmaps = S.dirty.umaps = true; renderActiveMaps();
 }
 document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => {
@@ -806,6 +845,7 @@ document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e
         campaign, district, uc: m.uc ? clean(r[m.uc]) : "",
         reason: (m.reason && clean(r[m.reason])) || "Not recorded",
         status: m.status ? clean(r[m.status]) : "",
+        cls: classify(m.status ? r[m.status] : ""),
         year: (m.year && yearOf(r[m.year])) || (m.date && yearOf(r[m.date])) || campYear || "Unknown"
       };
     }).filter(Boolean);
@@ -820,19 +860,6 @@ document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e
     S.allDistricts = [...new Set(S.rows.map(r => r.district))].sort((a, b) => a.localeCompare(b));
     S.allYears = [...new Set(S.rows.map(r => r.year))].sort();
     S.allCampaigns.forEach(x => S.campaigns.add(x)); S.allDistricts.forEach(x => S.districts.add(x)); S.allYears.forEach(x => S.years.add(x));
-
-    // "Still refusal" status: pre-select values that look like still-refusing, otherwise everything
-    if (m.status){
-      S.allStatuses = [...new Set(S.rows.map(r => r.status))].sort();
-      const yesNo = /still|\?/i.test(m.status) && S.allStatuses.some(v => /^(yes|y|true|1)$/i.test(v));
-      const isStill = v => yesNo ? /^(yes|y|true|1)$/i.test(v)
-        : /still|refus|pending|unresolved|not\s*(convert|accept|vaccin)/i.test(v) && !/convert|accepted|resolved|vaccinated|covered|done|complete/i.test(v);
-      const pre = S.allStatuses.filter(isStill);
-      (pre.length ? pre : S.allStatuses).forEach(v => S.statuses.add(v));
-      $("statusWrap").style.display = "";
-      buildMS($("msStatus"), "Status", S.allStatuses, S.statuses, render);
-    }
-
 
     buildMS($("msCampaign"), "Campaign", S.allCampaigns, S.campaigns, render);
     buildMS($("msDistrict"), "District", S.allDistricts, S.districts, render);
