@@ -487,6 +487,8 @@ const reasonColor = r => r === "Other" ? OTHER_COLOR : (S.reasonColor.get(r) || 
    =========================================================== */
 function drawColumn(id, labels, series){
   if (charts[id]) charts[id].destroy();
+  const totalsDs = series.find(s => s.label === "Total refusals");
+  const hasCovSeries = series.some(s => s.label === "Covered");
   charts[id] = new Chart($(id), {
     type: "bar",
     data: { labels, datasets: series.map(s => ({ label: s.label, data: s.data, backgroundColor: s.color })) },
@@ -494,9 +496,17 @@ function drawColumn(id, labels, series){
       responsive: true, maintainAspectRatio: false,
       plugins: {
         legend: { display: series.length > 1, position: "bottom" },
-        datalabels: { color: "#17212B", anchor: "end", align: "end", clip: false, font: { size: 9, weight: "600" }, formatter: v => fmt(v), rotation: labels.length > 12 ? -90 : 0 }
+        datalabels: { color: "#17212B", anchor: "end", align: "end", clip: false, font: { size: 9, weight: "600" }, textAlign: "center",
+          formatter: (v, ctx) => {
+            if (ctx.dataset.label === "Covered" && totalsDs){
+              const t = totalsDs.data[ctx.dataIndex];
+              return [pct(v, t) + "%", fmt(v)];
+            }
+            return fmt(v);
+          },
+          rotation: labels.length > 12 ? -90 : 0 }
       },
-      layout: { padding: { top: labels.length > 12 ? 30 : 16 } },
+      layout: { padding: { top: (labels.length > 12 ? 30 : 16) + (hasCovSeries ? 14 : 0) } },
       scales: {
         x: { ticks: { autoSkip: false, maxRotation: 90, minRotation: labels.length > 6 ? 90 : 0, font: { size: 9 } }, grid: { display: false } },
         y: { beginAtZero: true, grid: { color: "#e8eef5" }, ticks: { precision: 0 } }
