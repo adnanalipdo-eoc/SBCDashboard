@@ -1322,11 +1322,6 @@ document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () =>
 
     S.allCampaigns = orderedCampaigns();
     const districts = new Map(S.rows.map(r => [norm(r[c.district]), r[c.district]]).filter(([key, name]) => key && name));
-    S.dgeo.forEach(f => {
-      const name = f.properties[CONFIG.shpCols.district];
-      const key = norm(name);
-      if (key && !districts.has(key)) districts.set(key, name);
-    });
     S.allDistricts = [...districts.values()].sort();
 
     // Restore the Campaign filter the user last picked, if any of those
