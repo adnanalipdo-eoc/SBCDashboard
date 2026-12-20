@@ -109,13 +109,11 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
 }
 </style>
 <style>
-.panel.has-pexp{position:relative!important}
-.panel h2.has-export{padding-right:190px!important}
-.panel>.pexp{position:absolute!important;top:2px;right:8px;z-index:5;display:inline-flex!important;gap:8px;align-items:center}
-.panel>.pexp button{display:inline-flex!important;align-items:center;gap:5px;font:600 12px "Segoe UI",system-ui,sans-serif!important;padding:3px 12px!important;border:1px solid #dde2e8!important;border-radius:8px!important;background:#fff!important;color:#0A1450!important;cursor:pointer;line-height:1.5;box-shadow:0 1px 2px #0002}
-.panel>.pexp button:hover{background:#eef0fb!important;border-color:#b9c0e6!important}
-.panel>.pexp button:disabled{opacity:.6;cursor:wait}
-@media(max-width:640px){.panel h2.has-export{padding-right:10px!important;padding-bottom:30px!important}.panel>.pexp{top:auto;bottom:2px;left:8px;right:auto}}
+.panel h2.has-export{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px;flex-wrap:wrap}
+.panel h2 .pexp{display:inline-flex!important;gap:8px;align-items:center;flex:0 0 auto;margin-left:auto;position:relative;z-index:2}
+.panel h2 .pexp button{display:inline-flex!important;align-items:center;gap:5px;font:600 12px "Segoe UI",system-ui,sans-serif!important;padding:4px 12px!important;border:1px solid #c3cae0!important;border-radius:8px!important;background:#fff!important;color:#0A1450!important;cursor:pointer;line-height:1.4;box-shadow:0 1px 2px #0002;text-transform:none!important;letter-spacing:0!important}
+.panel h2 .pexp button:hover{background:#eef0fb!important;border-color:#8f9acb!important}
+.panel h2 .pexp button:disabled{opacity:.6;cursor:wait}
 </style>
 <link rel="stylesheet" href="dashboard-theme.css">
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
@@ -801,11 +799,11 @@ async function exportExcel(){
     document.querySelectorAll('#main .panel').forEach(panel=>{
       const h2=panel.querySelector(':scope>h2');
       if(!h2||(!panel.querySelector('canvas')&&!panel.querySelector('table')))return;
-      if(panel.querySelector(':scope>.pexp'))return;
-      panel.classList.add('has-pexp');h2.classList.add('has-export');
-      const box=document.createElement('div');box.className='pexp';
+      if(h2.querySelector('.pexp'))return;
+      h2.classList.add('has-export');
+      const box=document.createElement('span');box.className='pexp';
       box.innerHTML='<button type="button" data-fmt="csv" title="Download this data as CSV">⇩ CSV</button><button type="button" data-fmt="xlsx" title="Download this data as Excel">⇩ Excel</button>';
-      panel.insertBefore(box,h2.nextSibling);
+      h2.appendChild(box);
     });
   }
   document.addEventListener('click',e=>{
@@ -815,7 +813,7 @@ async function exportExcel(){
   let queued=false;
   new MutationObserver(()=>{if(queued)return;queued=true;Promise.resolve().then(()=>{queued=false;decorate()})}).observe(document.getElementById('main'),{childList:true,subtree:true});
   decorate();
-  let n=0;const t=setInterval(()=>{decorate();if(++n>40){clearInterval(t);console.info('[Leftover] CSV/Excel buttons on '+document.querySelectorAll('.panel>.pexp').length+' panels')}},1500);
+  let n=0;const t=setInterval(()=>{decorate();if(++n>40){clearInterval(t);console.info('[Leftover] CSV/Excel buttons on '+document.querySelectorAll('.panel h2 .pexp').length+' panels')}},1500);
 })();
 </script>
 <script src="dashboard-export.js"></script>
