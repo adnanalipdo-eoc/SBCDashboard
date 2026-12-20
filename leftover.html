@@ -109,11 +109,13 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
 }
 </style>
 <style>
-.panel h2.has-export{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.panel h2 .pexp{display:inline-flex;gap:6px;flex:0 0 auto}
-.panel h2 .pexp button{font:600 11px "Segoe UI",system-ui,sans-serif;padding:2px 9px;border:1px solid rgba(255,255,255,.7);border-radius:4px;background:transparent;color:#fff;cursor:pointer;line-height:1.5}
-.panel h2 .pexp button:hover{background:#fff;color:var(--navy)}
-.panel h2 .pexp button:disabled{opacity:.6;cursor:wait}
+.panel.has-pexp{position:relative!important}
+.panel h2.has-export{padding-right:190px!important}
+.panel>.pexp{position:absolute!important;top:2px;right:8px;z-index:5;display:inline-flex!important;gap:8px;align-items:center}
+.panel>.pexp button{display:inline-flex!important;align-items:center;gap:5px;font:600 12px "Segoe UI",system-ui,sans-serif!important;padding:3px 12px!important;border:1px solid #dde2e8!important;border-radius:8px!important;background:#fff!important;color:#0A1450!important;cursor:pointer;line-height:1.5;box-shadow:0 1px 2px #0002}
+.panel>.pexp button:hover{background:#eef0fb!important;border-color:#b9c0e6!important}
+.panel>.pexp button:disabled{opacity:.6;cursor:wait}
+@media(max-width:640px){.panel h2.has-export{padding-right:10px!important;padding-bottom:30px!important}.panel>.pexp{top:auto;bottom:2px;left:8px;right:auto}}
 </style>
 <link rel="stylesheet" href="dashboard-theme.css">
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
@@ -122,7 +124,7 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
   <nav>
     <p class="side-section-title">OVERVIEW</p>
     <div class="side-panel">
-      <a href="refusal-profiling.html" class="side-link" title="Refusal Profiling"><span class="side-icon" aria-hidden="true">◑</span><span class="side-label">Refusal Profiling</span></a>
+      <a href="refusal-profiling.html" class="side-link" title="Refusal Profiling"><span class="side-icon" aria-hidden="true">◐</span><span class="side-label">Refusal Profiling</span></a>
       <a href="index.html" class="side-link" title="PMC and Refusal Clusters"><span class="side-icon" aria-hidden="true">⌂</span><span class="side-label">PMC and Refusal Clusters</span></a>
       <a href="leftover.html" class="side-link" aria-current="page" title="Leftover"><span class="side-icon" aria-hidden="true">▤</span><span class="side-label">Leftover</span></a>
       <a href="south-kp.html" class="side-link" title="SKP UC Categorization"><span class="side-icon" aria-hidden="true">◈</span><span class="side-label">SKP UC Categorization</span></a>
@@ -798,11 +800,12 @@ async function exportExcel(){
   function decorate(){
     document.querySelectorAll('#main .panel').forEach(panel=>{
       const h2=panel.querySelector(':scope>h2');
-      if(!h2||h2.querySelector('.pexp')||(!panel.querySelector('canvas')&&!panel.querySelector('table')))return;
-      h2.classList.add('has-export');
-      const box=document.createElement('span');box.className='pexp';
+      if(!h2||(!panel.querySelector('canvas')&&!panel.querySelector('table')))return;
+      if(panel.querySelector(':scope>.pexp'))return;
+      panel.classList.add('has-pexp');h2.classList.add('has-export');
+      const box=document.createElement('div');box.className='pexp';
       box.innerHTML='<button type="button" data-fmt="csv" title="Download this data as CSV">⇩ CSV</button><button type="button" data-fmt="xlsx" title="Download this data as Excel">⇩ Excel</button>';
-      h2.appendChild(box);
+      panel.insertBefore(box,h2.nextSibling);
     });
   }
   document.addEventListener('click',e=>{
@@ -812,6 +815,7 @@ async function exportExcel(){
   let queued=false;
   new MutationObserver(()=>{if(queued)return;queued=true;Promise.resolve().then(()=>{queued=false;decorate()})}).observe(document.getElementById('main'),{childList:true,subtree:true});
   decorate();
+  let n=0;const t=setInterval(()=>{decorate();if(++n>40){clearInterval(t);console.info('[Leftover] CSV/Excel buttons on '+document.querySelectorAll('.panel>.pexp').length+' panels')}},1500);
 })();
 </script>
 <script src="dashboard-export.js"></script>

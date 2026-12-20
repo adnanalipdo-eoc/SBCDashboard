@@ -318,6 +318,7 @@
     return [...map.values()].sort((a,b)=>campaignOrder(a.campaign)-campaignOrder(b.campaign)||a.campaign.localeCompare(b.campaign));
   }
 
+  const EXCLUDED_LEFTOVER_CAMPAIGN=/\bNID[\s_\-]*(feb|february)[\s_\-,'’]*(20)?24\b/i; // hidden from the Leftover reports
   function readLeftover(rows,fields,defaultCampaign){
     const field={
       campaign:findField(fields,["campaign","round","activity"]),
@@ -493,12 +494,12 @@
         const manifest=JSON.parse(await fetchText(manifestUrl,"Leftover campaign list"));
         if(!Array.isArray(manifest)||!manifest.length)throw new Error("Leftover campaign list is empty or invalid.");
         await loadScript("https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js",["Papa"]);
-        const sheets=await Promise.all(manifest.map(async sheet=>{
+        const sheets=await Promise.all(manifest.filter(sheet=>!EXCLUDED_LEFTOVER_CAMPAIGN.test(String(sheet&&sheet.name||""))).map(async sheet=>{
           const url=new URL(SOURCES.leftover);url.searchParams.set("gid",String(sheet.gid));
           const csv=await parseCsv(url.href,`Leftover campaign "${sheet.name}"`);
           return readLeftover(csv.data,csv.meta.fields,sheet.name).rows;
         }));
-        const allLeftover=sheets.flat();resolveDistricts(allLeftover.map(row=>row.district));resolveCampaigns(allLeftover.map(row=>row.campaign));
+        const allLeftover=sheets.flat().filter(row=>!EXCLUDED_LEFTOVER_CAMPAIGN.test(String(row.campaign||"")));resolveDistricts(allLeftover.map(row=>row.district));resolveCampaigns(allLeftover.map(row=>row.campaign));
         return {leftover:summarizeLeftover(allLeftover.filter(row=>inCampaigns(row.campaign,ACTIVE.campaign)&&inList(row.district,ACTIVE.district)))};
       },
       southKp:async()=>({skp:await readSouthKp()}),
