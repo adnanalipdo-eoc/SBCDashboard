@@ -129,6 +129,16 @@
     text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;padding:0;white-space:nowrap;pointer-events:none}
   .dlbl-s::before{display:none!important}
   @media(max-width:560px){.mapgrid{grid-template-columns:1fr}}
+  .dtable-wrap{max-height:330px;overflow:auto;border:1px solid var(--border);border-radius:8px}
+  table.dtable{width:100%;border-collapse:collapse;font-size:.85rem}
+  table.dtable thead th{position:sticky;top:0;background:#f4f6f9;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;font-size:.72rem;text-align:left;padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+  table.dtable thead th:not(:first-child){text-align:right}
+  table.dtable tbody td{padding:7px 12px;border-bottom:1px solid #eef1f5;white-space:nowrap}
+  table.dtable tbody td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+  table.dtable tbody tr:last-child td{border-bottom:none}
+  table.dtable tbody tr:hover{background:#f7f9fb}
+  table.dtable tbody tr.total-row{font-weight:700;background:#f4f6f9}
+  table.dtable tbody tr.total-row:hover{background:#f4f6f9}
 </style>
 <link rel="stylesheet" href="dashboard-theme.css">
 </head>
@@ -199,11 +209,23 @@
       <div class="card"><div class="head"><h3>District-wise Refusals: Total vs Covered</h3><div class="chart-export" data-chart="chDist"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
         <div class="chartbox"><canvas id="chDist"></canvas></div></div>
     </div>
-    <div class="card card-half" style="margin-bottom:16px">
-      <div class="head"><h3>Gender-wise Refusals</h3>
-        <div class="chart-export" data-chart="chGender"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
-      <div class="chartbox"><canvas id="chGender"></canvas></div>
-      <p class="hint" id="genderNote" style="display:none"></p>
+    <div class="grid2" style="margin-bottom:16px;align-items:start">
+      <div class="card card-half" style="margin-bottom:0;max-width:none">
+        <div class="head"><h3>Gender-wise Refusals</h3>
+          <div class="chart-export" data-chart="chGender"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
+        <div class="chartbox"><canvas id="chGender"></canvas></div>
+        <p class="hint" id="genderNote" style="display:none"></p>
+      </div>
+      <div class="card">
+        <div class="head"><h3>District-wise Refusals</h3>
+          <div class="chart-export" data-chart="chDist"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
+        <div class="dtable-wrap">
+          <table class="dtable" id="distTable">
+            <thead><tr><th>District</th><th>Total</th><th id="distCovHead" style="display:none">Covered</th><th id="distCovPctHead" style="display:none">Covered %</th></tr></thead>
+            <tbody id="distTableBody"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
     <div class="card" style="margin-bottom:16px">
       <div class="head"><h3>Campaign-wise Reasons of Refusal</h3>
@@ -598,6 +620,16 @@ function drawGender(rows){
     }
   });
 }
+function renderDistrictTable(dOrder, dTot, dCov, hasCov){
+  $("distCovHead").style.display = hasCov ? "" : "none";
+  $("distCovPctHead").style.display = hasCov ? "" : "none";
+  const body = $("distTableBody");
+  const totTotal = dTot.reduce((a, b) => a + b, 0), totCov = dCov.reduce((a, b) => a + b, 0);
+  const rowHtml = (name, t, c, isTotal) => `<tr${isTotal ? ' class="total-row"' : ""}><td>${esc(name)}</td><td>${fmt(t)}</td>` +
+    (hasCov ? `<td>${fmt(c)}</td><td>${pct(c, t)}%</td>` : "") + `</tr>`;
+  if (!dOrder.length){ body.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px">No data for this selection.</td></tr>`; return; }
+  body.innerHTML = dOrder.map((d, i) => rowHtml(d, dTot[i], dCov[i], false)).join("") + rowHtml("Total", totTotal, totCov, true);
+}
 function renderCharts(allRows){
   drawGender(allRows);
   const rows = allRows, hasCov = !!S.meta.status;
@@ -617,6 +649,7 @@ function renderCharts(allRows){
   drawColumn("chDist", dOrder, mk(dTot, dCov));
   chartExports.chDist = { headers: ["District", "Total refusals", ...(hasCov ? ["Covered", "Covered %"] : [])],
     rows: dOrder.map((l, i) => [l, dTot[i], ...(hasCov ? [dCov[i], pct(dCov[i], dTot[i])] : [])]) };
+  renderDistrictTable(dOrder, dTot, dCov, hasCov);
   const reasonOrder = dOrder.filter(d => byDist.has(d));
 
   const cs = stackData(rows, r => r.campaign, campaigns);
