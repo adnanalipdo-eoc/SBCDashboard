@@ -79,6 +79,8 @@
   .kpi .s{font-size:.9rem;color:var(--muted);margin-top:2px}
   .kpi.red{border-left-color:var(--red)} .kpi.green{border-left-color:var(--green)}
   .kpi.orange{border-left-color:var(--orange)} .kpi.blue{border-left-color:var(--blue)}
+  .kpi.male{border-left-color:#1f77b4} .kpi.female{border-left-color:#d6409f}
+  .card-half{max-width:560px}
 
   /* tabs */
   .tabs{display:flex;gap:6px;margin-bottom:14px;border-bottom:2px solid var(--border)}
@@ -177,7 +179,8 @@
 
   <section class="kpis">
     <div class="kpi red"><div class="l">Total Refusals</div><div class="v" id="kStill">–</div><div class="s" id="kStillS">&nbsp;</div></div>
-    <div class="kpi orange"><div class="l">Districts Affected</div><div class="v" id="kDist">–</div><div class="s" id="kDistS">&nbsp;</div></div>
+    <div class="kpi male"><div class="l">Male Refusals</div><div class="v" id="kMale">–</div><div class="s" id="kMaleS">&nbsp;</div></div>
+    <div class="kpi female"><div class="l">Female Refusals</div><div class="v" id="kFemale">–</div><div class="s" id="kFemaleS">&nbsp;</div></div>
     <div class="kpi blue"><div class="l">UCs Affected</div><div class="v" id="kUc">–</div><div class="s" id="kUcS">&nbsp;</div></div>
     <div class="kpi green"><div class="l">Top Reason of Refusal</div><div class="v" id="kTop" style="font-size:1.25rem;line-height:1.3">–</div><div class="s" id="kTopS">&nbsp;</div></div>
   </section>
@@ -195,6 +198,12 @@
         <div class="chartbox"><canvas id="chCamp"></canvas></div></div>
       <div class="card"><div class="head"><h3>District-wise Refusals: Total vs Covered</h3><div class="chart-export" data-chart="chDist"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
         <div class="chartbox"><canvas id="chDist"></canvas></div></div>
+    </div>
+    <div class="card card-half" style="margin-bottom:16px">
+      <div class="head"><h3>Gender-wise Refusals</h3>
+        <div class="chart-export" data-chart="chGender"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
+      <div class="chartbox"><canvas id="chGender"></canvas></div>
+      <p class="hint" id="genderNote" style="display:none"></p>
     </div>
     <div class="card" style="margin-bottom:16px">
       <div class="head"><h3>Campaign-wise Reasons of Refusal</h3>
@@ -240,7 +249,7 @@ const CONFIG = {
   ucGeo: "data/shp/ucs.zip",
   // Leave "" to auto-detect from the sheet headers. If a column is picked wrongly,
   // type its exact header text here (e.g. campaign: "Campaign Name").
-  cols: { campaign: "", district: "", uc: "", child: "", reason: "", status: "" },
+  cols: { campaign: "", district: "", uc: "", child: "", reason: "", status: "", gender: "" },
   shpCols: { district: "WHO_DIST_N", districtLabel: "MAP_LABEL", ucDistrict: "District", uc: "UC" },
   // Optional: list exact status values if auto-detection guesses wrong, e.g.
   // statusMap: { covered: ["Vaccinated"] }      (default: "Yes" = covered)
@@ -302,7 +311,7 @@ const S = {
 const charts = {}, chartExports = {}, liveMaps = { D: [], U: [] };
 const CHART_NAMES = {
   chCamp: "Campaign-wise_Total_vs_Covered", chDist: "District-wise_Total_vs_Covered",
-  chCampReason: "Campaign-wise_Refusal_Reasons", chDistReason: "District-wise_Refusal_Reasons"
+  chCampReason: "Campaign-wise_Refusal_Reasons", chDistReason: "District-wise_Refusal_Reasons", chGender: "Gender-wise_Refusals"
 };
 if (window.ChartDataLabels) Chart.register(ChartDataLabels);
 Chart.defaults.font.family = 'system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
@@ -346,7 +355,8 @@ function detectColumns(headers){
     uc:       pick(c.uc, [/^uc$/, /^uc name$/, /\buc\b/, /union council/]),
     child:    pick(c.child, [/^child name$/, /child.*name/, /^name$/, /child/]),
     reason:   pick(c.reason, [/^reason/, /reason/]),
-    status:   pick(c.status, [/still/, /status/, /outcome|result|convert/])
+    status:   pick(c.status, [/still/, /status/, /outcome|result|convert/]),
+    gender:   pick(c.gender, [/^gender$/, /^sex$/, /gender/, /\bsex\b/])
   };
   if (m.status && m.status === m.reason) m.status = null;
   return m;
@@ -418,6 +428,12 @@ function ucKeyFor(row){          // -> "districtKey|ucKey" matching a UC feature
    =========================================================== */
 function filteredRows(){          // every record in the selection, still refused or covered
   return S.rows.filter(r => S.campaigns.has(r.campaign) && S.districts.has(r.district));
+}
+function normGender(v){
+  const t = clean(v).toLowerCase();
+  if (/^(f|fem|female|girl|girls|woman|women)\b/.test(t)) return "Female";
+  if (/^(m|male|boy|boys|man|men)\b/.test(t)) return "Male";
+  return "Not recorded";
 }
 function classify(status){        // -> "covered" (status = Yes) | "open" (any other value, still counted in Total)
   if (!S.meta.status) return "open";
@@ -553,7 +569,37 @@ function stackData(rows, keyFn, order){          // -> labels, reasons, matrix[r
   const matrix = reasons.map(re => labels.map(l => t.get(l).reasons.get(re) || 0));
   return { labels, reasons, matrix, totals: labels.map(l => t.get(l).n) };
 }
+function drawGender(rows){
+  const id = "chGender";
+  if (charts[id]) charts[id].destroy();
+  const order = ["Male", "Female", "Not recorded"], colors = { Male: "#1f77b4", Female: "#d6409f", "Not recorded": "#b8c2ce" };
+  const counts = order.map(g => rows.filter(r => r.gender === g).length);
+  const total = rows.length;
+  const labels = [], data = [], bg = [];
+  order.forEach((g, i) => { if (counts[i] > 0 || g !== "Not recorded"){ labels.push(g); data.push(counts[i]); bg.push(colors[g]); } });
+  chartExports[id] = { headers: ["Gender", "Refusals", "Share %"], rows: labels.map((l, i) => [l, data[i], pct(data[i], total)]) };
+  const note = $("genderNote");
+  note.style.display = S.meta.gender ? "none" : "";
+  note.textContent = S.meta.gender ? "" : "No Gender / Sex column was found in the sheet. Set its exact header in CONFIG.cols.gender.";
+  charts[id] = new Chart($(id), {
+    type: "doughnut",
+    data: { labels, datasets: [{ data, backgroundColor: bg, borderColor: "#fff", borderWidth: 2 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: "58%",
+      plugins: {
+        legend: { position: "bottom" },
+        tooltip: { callbacks: { label: c => `${c.label}: ${fmt(c.parsed)} (${pct(c.parsed, total)}%)` } },
+        datalabels: {
+          color: "#fff", font: { size: 11, weight: "700" }, textAlign: "center",
+          display: c => c.dataset.data[c.dataIndex] > 0 && c.dataset.data[c.dataIndex] / Math.max(1, total) >= 0.04,
+          formatter: v => fmt(v) + "\n" + pct(v, total) + "%"
+        }
+      }
+    }
+  });
+}
 function renderCharts(allRows){
+  drawGender(allRows);
   const rows = allRows, hasCov = !!S.meta.status;
   const campaigns = orderedCampaigns().filter(c => S.campaigns.has(c));
   const byCamp = tally(rows, r => r.campaign), byDist = tally(rows, r => r.district);
@@ -590,8 +636,14 @@ function renderScore(rows){
   $("kStill").textContent = fmt(rows.length);
   const cov = rows.filter(r => r.cls === "covered").length;
   $("kStillS").textContent = S.meta.status ? `Covered: ${fmt(cov)} (${pct(cov, rows.length)}%)` : " ";
-  $("kDist").textContent = fmt(dists.size);
-  $("kDistS").textContent = `of ${fmt(S.allDistricts.length)} districts in the data`;
+  const gm = rows.filter(r => r.gender === "Male").length, gf = rows.filter(r => r.gender === "Female").length;
+  if (S.meta.gender){
+    $("kMale").textContent = fmt(gm);     $("kMaleS").textContent = `${pct(gm, rows.length)}% of total refusals`;
+    $("kFemale").textContent = fmt(gf);   $("kFemaleS").textContent = `${pct(gf, rows.length)}% of total refusals`;
+  } else {
+    $("kMale").textContent = $("kFemale").textContent = "–";
+    $("kMaleS").textContent = $("kFemaleS").textContent = "No Gender column in sheet";
+  }
   $("kUc").textContent = fmt([...ucs].filter(k => !k.endsWith("|")).length);
   $("kUcS").textContent = "distinct UCs with refusals";
   $("kTop").textContent = top ? top[0] : "–";
@@ -813,6 +865,7 @@ document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e
         campaign, district, uc: m.uc ? clean(r[m.uc]) : "",
         reason: (m.reason && clean(r[m.reason])) || "Not recorded",
         status: m.status ? clean(r[m.status]) : "",
+        gender: m.gender ? normGender(r[m.gender]) : "Not recorded",
         cls: classify(m.status ? r[m.status] : ""),
       };
     }).filter(Boolean);
