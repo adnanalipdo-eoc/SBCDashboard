@@ -70,7 +70,9 @@
   #categoryMap{height:540px;border:1px solid var(--border);border-radius:8px;background:#eef2f5}
   .district-label{background:transparent;border:0;box-shadow:none;padding:0;color:#111827;font-weight:700;font-size:12px;letter-spacing:.02em;white-space:nowrap;pointer-events:none;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff,0 0 4px #fff}
   .district-label::before{display:none}
-  .uc-label{background:transparent;border:0;box-shadow:none;padding:0;color:#1f2933;font-weight:600;font-size:10px;white-space:nowrap;pointer-events:none;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff}
+  .uc-label{background:transparent;border:0;box-shadow:none;padding:0;color:#1f2933;font-weight:500;font-size:7px;line-height:1;letter-spacing:0;white-space:nowrap;pointer-events:none;text-shadow:0 0 2px #fff,0 0 2px #fff}
+  #categoryMap.zoom-mid .uc-label{font-size:9px}
+  #categoryMap.zoom-high .uc-label{font-size:11px}
   .uc-label::before{display:none}
   .campaign-mini-map .district-label{font-size:8.5px;letter-spacing:0;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff}
   .map-legend{display:flex;flex-wrap:wrap;gap:8px 14px;padding-top:10px}
@@ -767,6 +769,8 @@ function initializeMap(){
     onEachFeature:(feature,layer)=>layer.bindTooltip(()=>featureTooltip(feature),{sticky:true,direction:"top"})
   }).addTo(state.map);
   state.districtLabelLayer=null;state.ucLabelLayer=null;
+  const syncLabelZoom=()=>{const z=state.map.getZoom(),el=state.map.getContainer();el.classList.toggle("zoom-mid",z>=10&&z<12);el.classList.toggle("zoom-high",z>=12)};
+  state.map.on("zoomend",syncLabelZoom);syncLabelZoom();
   L.control.scale({metric:true,imperial:false}).addTo(state.map);
 }
 
