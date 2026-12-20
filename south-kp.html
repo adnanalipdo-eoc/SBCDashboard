@@ -70,6 +70,8 @@
   #categoryMap{height:540px;border:1px solid var(--border);border-radius:8px;background:#eef2f5}
   .district-label{background:transparent;border:0;box-shadow:none;padding:0;color:#111827;font-weight:700;font-size:12px;letter-spacing:.02em;white-space:nowrap;pointer-events:none;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff,0 0 4px #fff}
   .district-label::before{display:none}
+  .uc-label{background:transparent;border:0;box-shadow:none;padding:0;color:#1f2933;font-weight:600;font-size:10px;white-space:nowrap;pointer-events:none;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff}
+  .uc-label::before{display:none}
   .campaign-mini-map .district-label{font-size:8.5px;letter-spacing:0;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff}
   .map-legend{display:flex;flex-wrap:wrap;gap:8px 14px;padding-top:10px}
   .legend-item{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--text)}
@@ -538,6 +540,47 @@ function districtCentroids(features){
   return [...acc.values()].filter(entry=>entry.area).map(entry=>({label:districtLabel(entry.name),lng:entry.cx/entry.area,lat:entry.cy/entry.area}));
 }
 
+function featureCentroid(feature){
+  const geometry=feature.geometry;
+  if(!geometry)return null;
+  const polygons=geometry.type==="Polygon"?[geometry.coordinates]:geometry.type==="MultiPolygon"?geometry.coordinates:[];
+  let A=0,CX=0,CY=0;
+  polygons.forEach(polygon=>{
+    const ring=polygon[0];
+    if(!ring)return;
+    for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+      const [x0,y0]=ring[j],[x1,y1]=ring[i],f=x0*y1-x1*y0;
+      A+=f;CX+=(x0+x1)*f;CY+=(y0+y1)*f;
+    }
+  });
+  if(!A)return null;
+  return {lng:CX/(3*A),lat:CY/(3*A)};
+}
+
+function updateMapLabels(){
+  if(!state.map)return;
+  if(state.districtLabelLayer)state.districtLabelLayer.remove();
+  if(state.ucLabelLayer)state.ucLabelLayer.remove();
+  const selected=districtPicked();
+  const inSelected=feature=>selected.includes(norm(feature.properties&&feature.properties.District));
+  // District names for districts that are not being zoomed into
+  const districtFeatures=selected.length?state.features.filter(feature=>!inSelected(feature)):state.features;
+  state.districtLabelLayer=addDistrictLabels(state.map,districtFeatures);
+  // UC names for the filtered district(s)
+  const group=L.layerGroup();
+  if(selected.length){
+    state.features.filter(inSelected).forEach(feature=>{
+      const point=featureCentroid(feature);
+      const name=feature.properties&&feature.properties.UC;
+      if(!point||!name)return;
+      L.circleMarker([point.lat,point.lng],{radius:0,opacity:0,fillOpacity:0,interactive:false})
+        .bindTooltip(escapeHtml(name),{permanent:true,direction:"center",className:"uc-label",interactive:false})
+        .addTo(group);
+    });
+  }
+  state.ucLabelLayer=group.addTo(state.map);
+}
+
 function addDistrictLabels(map,features){
   const group=L.layerGroup();
   districtCentroids(features).forEach(item=>{
@@ -612,6 +655,7 @@ function renderMap(campaign,fitDistrict){
   if(!state.geoLayer)return;
   state.geoLayer.setStyle(featureStyle);
   state.geoLayer.eachLayer(layer=>layer.setTooltipContent(featureTooltip(layer.feature)));
+  updateMapLabels();
   if(fitDistrict){
     const selected=districtPicked();
     const features=selected.length?state.features.filter(feature=>selected.includes(norm(feature.properties.District))):state.features;
@@ -718,12 +762,11 @@ function populateFilters(){
 
 function initializeMap(){
   state.map=L.map("categoryMap",{scrollWheelZoom:false}).setView([32.1,70.5],7);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"&copy; OpenStreetMap contributors"}).addTo(state.map);
   state.geoLayer=L.geoJSON(state.features,{
     style:featureStyle,
     onEachFeature:(feature,layer)=>layer.bindTooltip(()=>featureTooltip(feature),{sticky:true,direction:"top"})
   }).addTo(state.map);
-  addDistrictLabels(state.map,state.features);
+  state.districtLabelLayer=null;state.ucLabelLayer=null;
   L.control.scale({metric:true,imperial:false}).addTo(state.map);
 }
 
