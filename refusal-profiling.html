@@ -516,17 +516,35 @@ const reasonColor = r => r === "Other" ? OTHER_COLOR : (S.reasonColor.get(r) || 
 /* ===========================================================
    CHARTS
    =========================================================== */
-function drawColumn(id, labels, series){
+function linearTrend(values){                     // least-squares fit -> trend value per index
+  const n = values.length; if (n < 2) return values.slice();
+  const xs = values.map((_, i) => i);
+  const sx = xs.reduce((a, b) => a + b, 0), sy = values.reduce((a, b) => a + b, 0);
+  const sxx = xs.reduce((a, x) => a + x * x, 0), sxy = xs.reduce((a, x, i) => a + x * values[i], 0);
+  const denom = n * sxx - sx * sx;
+  const slope = denom ? (n * sxy - sx * sy) / denom : 0, intercept = (sy - slope * sx) / n;
+  return xs.map(x => slope * x + intercept);
+}
+function drawColumn(id, labels, series, opts){
+  opts = opts || {};
   if (charts[id]) charts[id].destroy();
   const totalsDs = series.find(s => s.label === "Total refusals");
   const hasCovSeries = series.some(s => s.label === "Covered");
+  const datasets = series.map(s => ({ label: s.label, data: s.data, backgroundColor: s.color }));
+  if (opts.trend && totalsDs && totalsDs.data.length > 1){
+    datasets.push({
+      type: "line", label: "Trend (Total refusals)", data: linearTrend(totalsDs.data),
+      borderColor: "#555f6b", borderWidth: 2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0,
+      fill: false, tension: 0, order: -1, datalabels: { display: false }
+    });
+  }
   charts[id] = new Chart($(id), {
     type: "bar",
-    data: { labels, datasets: series.map(s => ({ label: s.label, data: s.data, backgroundColor: s.color })) },
+    data: { labels, datasets },
     options: {
       responsive: true, maintainAspectRatio: false,
       plugins: {
-        legend: { display: series.length > 1, position: "bottom" },
+        legend: { display: series.length > 1 || opts.trend, position: "bottom" },
         datalabels: { color: "#17212B", anchor: "end", align: "end", clip: false, font: { size: 9, weight: "600" }, textAlign: "center",
           formatter: (v, ctx) => {
             if (ctx.dataset.label === "Covered" && totalsDs){
@@ -639,7 +657,7 @@ function renderCharts(allRows){
   const covCamp = tally(covRows, r => r.campaign), covDist = tally(covRows, r => r.district);
   const mk = (st, cv) => [{ label: "Total refusals", data: st, color: "#e48a38" }, ...(hasCov ? [{ label: "Covered", data: cv, color: "#2ca02c" }] : [])];
   const campTot = campaigns.map(c => byCamp.get(c)?.n || 0), campCov = campaigns.map(c => covCamp.get(c)?.n || 0);
-  drawColumn("chCamp", campaigns, mk(campTot, campCov));
+  drawColumn("chCamp", campaigns, mk(campTot, campCov), { trend: true });
   chartExports.chCamp = { headers: ["Campaign", "Total refusals", ...(hasCov ? ["Covered", "Covered %"] : [])],
     rows: campaigns.map((l, i) => [l, campTot[i], ...(hasCov ? [campCov[i], pct(campCov[i], campTot[i])] : [])]) };
 
