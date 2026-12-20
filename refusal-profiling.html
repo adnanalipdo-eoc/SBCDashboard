@@ -126,12 +126,6 @@
   .dlbl-s{background:transparent!important;border:none!important;box-shadow:none!important;font-size:8px;font-weight:700;color:#111!important;
     text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;padding:0;white-space:nowrap;pointer-events:none}
   .dlbl-s::before{display:none!important}
-  .chk{margin:0 0 14px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:8px 14px;font-size:.82rem}
-  .chk summary{cursor:pointer;font-weight:600;color:var(--primary)}
-  .chk table{border-collapse:collapse;width:100%;margin-top:8px}
-  .chk th,.chk td{padding:5px 8px;border-bottom:1px solid var(--border);text-align:right}
-  .chk th:first-child,.chk td:first-child,.chk td:last-child,.chk th:last-child{text-align:left}
-  .chk tr.bad td{background:#fff6e5}
   @media(max-width:560px){.mapgrid{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="dashboard-theme.css">
@@ -180,7 +174,6 @@
 
 <main>
   <div class="alert" id="alert"></div>
-  <details class="chk" id="chk" style="display:none"><summary>Data check: rows per campaign (open this if a campaign looks missing)</summary><div id="chkBody"></div></details>
 
   <section class="kpis">
     <div class="kpi red"><div class="l">Total Refusals</div><div class="v" id="kStill">–</div><div class="s" id="kStillS">&nbsp;</div></div>
@@ -770,26 +763,7 @@ function renderActiveMaps(){
 /* ===========================================================
    RENDER / TABS / SEGMENTS
    =========================================================== */
-function renderCheck(){
-  const names = [...new Set([...S.stats.keys(), ...S.rows.map(r => r.campaign)])];
-  const order = orderedCampaigns(); names.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
-  const tr = names.map(c => {
-    const s = S.stats.get(c) || { raw: 0, noDist: 0, noChild: 0 }, kept = S.rows.filter(r => r.campaign === c);
-    const cov = kept.filter(r => r.cls === "covered").length;
-    return `<tr class="${kept.length === 0 ? "bad" : ""}"><td>${esc(c)}</td><td>${fmt(s.raw)}</td><td>${fmt(s.noDist)}</td><td>${fmt(s.noChild)}</td><td>${fmt(kept.length)}</td><td>${fmt(cov)}</td></tr>`;
-  }).join("");
-  let map = "";
-  if (S.meta.status){
-    const g = { covered: new Map(), open: new Map() };
-    S.rows.forEach(r => g[r.cls].set(r.status || "(blank)", (g[r.cls].get(r.status || "(blank)") || 0) + 1));
-    const list = k => [...g[k].entries()].sort((a, b) => b[1] - a[1]).map(([v, c]) => esc(v) + " (" + fmt(c) + ")").join(", ") || "none";
-    map = `<p style="margin:8px 0 0;color:#64748b">Column <b>${esc(S.meta.status)}</b>. Covered = ${list("covered")}. Not covered = ${list("open")}.</p>`;
-  }
-  $("chkBody").innerHTML = `<table><tr><th>Campaign</th><th>Rows in sheet</th><th>No District</th><th>No Child Name</th><th>Total refusals counted</th><th>Covered</th></tr>${tr}</table>` + map;
-  $("chk").style.display = "";
-}
 function render(){
-  renderCheck();
   const rows = filteredRows();
   renderScore(rows); renderCharts(rows);
   S.dirty.dmaps = S.dirty.umaps = true; renderActiveMaps();
