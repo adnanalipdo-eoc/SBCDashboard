@@ -431,7 +431,7 @@ async function loadData(){
   if(!collection||!Array.isArray(collection.features))throw new Error("The district boundary file contains no map features.");
   state.features=collection.features;
   $("campaignFilter").innerHTML='<option value="">Select All</option>'+state.campaigns.map(campaign=>`<option value="${escapeHtml(campaign)}">${escapeHtml(campaign)}</option>`).join("");
-  $("campaignFilter").value=state.campaigns[state.campaigns.length-1];
+  $("campaignFilter").value="";   // default: Select All (user can pick any campaign)
   $("districtFilter").innerHTML='<option value="">All districts</option>'+state.districts.map(district=>`<option value="${escapeHtml(districtKey(district))}">${escapeHtml(district)}</option>`).join("");
   const genders=[...new Set(records.map(row=>row.gender).filter(Boolean))].sort();
   $("genderFilter").innerHTML='<option value="">All genders</option>'+genders.map(gender=>`<option value="${escapeHtml(norm(gender))}">${escapeHtml(gender)}</option>`).join("");
