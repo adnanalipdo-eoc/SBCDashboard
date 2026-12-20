@@ -3,24 +3,40 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Leftover due to Boycotts, Security and Any other Reason</title>
+<title>Leftover Dashboard | SBC Dashboard</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/shpjs@4.0.4/dist/shp.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-:root{--navy:#0A1450;--bg:#F3F3F3}
+:root{--navy:#0A1450;--bg:#F3F3F3;--border:#dde2e8;--text:#222}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);font:14px/1.4 "Segoe UI",system-ui,sans-serif;color:#222}
-header{background:#fff;padding:14px 20px 6px;border-bottom:3px solid var(--navy)}
+body{margin:0;padding-left:220px;background:var(--bg);font:14px/1.4 "Segoe UI",system-ui,sans-serif;color:var(--text)}
+header{position:relative;z-index:1800!important;width:calc(100% + 220px);margin-left:-220px;background:#fff;padding:14px 20px 6px 244px;border-bottom:3px solid var(--navy)}
 h1{margin:0;font-size:27px;color:var(--navy);font-weight:800;line-height:1.2}
 .subt{margin:2px 0 6px;font-size:17px;color:#555;font-weight:600}
 .filters{display:flex;flex-wrap:wrap;gap:10px;padding:6px 0 8px;align-items:end}
 .filters label{display:flex;flex-direction:column;font-size:12px;color:#555;gap:2px}
 select{font:inherit;padding:5px 8px;border:1px solid #bbb;background:#fff;min-width:150px;max-width:260px}
+.filters .fl{display:block}
+.ms{position:relative;z-index:1}
+.ms.open{z-index:5}
+.filters .ms>label{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;font-size:14px;color:#6b7585}
+.ms-btn{display:inline-flex!important;align-items:center;justify-content:flex-start!important;gap:8px;width:auto!important;min-width:150px;min-height:40px;padding:8px 14px!important;border:1px solid #d6dce6!important;border-radius:12px!important;background:#fff!important;color:#1f2a44!important;font:400 15px "Segoe UI",system-ui,sans-serif!important;cursor:pointer;box-shadow:none}
+.ms-btn:hover:not(:disabled){background:#fff!important;border-color:#aab4c5!important}
+.ms-btn span{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-btn::after{content:"▾";font-size:12px;color:#1f2a44}
+.ms-panel{display:none;position:fixed;z-index:2147483000;left:0;top:0;box-sizing:border-box;min-width:250px;max-width:360px;padding:10px 14px 8px;background:#fff!important;color:#1f2a44;border:1px solid #dde2e8;border-radius:16px;box-shadow:0 12px 32px rgba(31,41,51,.2)}
+.ms-panel.open{display:block}
+.ms-panel .ms-tools{display:flex;gap:14px;padding:2px 0 8px;border-bottom:1px solid #e3e7ee}
+.ms-tools button{padding:0!important;min-height:0!important;border:0!important;background:none!important;color:#3b4a6b!important;font:400 14px "Segoe UI",system-ui,sans-serif!important;text-decoration:underline;cursor:pointer}
+.ms-tools button:hover{color:#0A1450!important;background:none!important}
+.ms-list{max-height:min(55vh,300px);overflow:auto;padding-top:6px}
+.ms-panel .ms-opt{display:flex!important;width:auto!important;margin:0!important;font-weight:400!important;font-family:"Segoe UI",system-ui,sans-serif!important;line-height:1.3;flex-direction:row!important;align-items:center;gap:12px;padding:7px 2px;font-size:16px;color:#1f2a44!important;text-align:left;cursor:pointer}
+.ms-panel .ms-opt span{color:#1f2a44!important}
+.ms-opt input{margin:0;flex:none;width:18px;height:18px;accent-color:#2563eb}
 .actions{display:flex;gap:8px;align-items:center;padding-bottom:8px}
 button{font:600 13px "Segoe UI",system-ui,sans-serif;padding:7px 12px;border:1px solid var(--navy);background:#fff;color:var(--navy);cursor:pointer}
 button:hover:not(:disabled){background:#EAF0F8}
@@ -28,6 +44,24 @@ button.primary{background:var(--navy);color:#fff}
 button:disabled{opacity:.55;cursor:wait}
 .cnt{font-size:12px;color:#666;padding-bottom:8px}
 :focus-visible{outline:3px solid #E0A526;outline-offset:1px}
+.site-sidebar{position:fixed;z-index:2000;inset:0 auto 0 0;width:220px;padding:20px 12px;background:#f8f8fc;border-right:1px solid var(--border);
+  box-shadow:2px 0 12px rgba(31,41,51,.08);overflow-y:auto}
+.site-sidebar nav{display:grid;gap:8px}
+.side-section-title{margin:5px 6px 0;color:#8993a5;font-size:.68rem;font-weight:800;letter-spacing:.09em}
+.side-panel{--side-accent:#4f38d1;display:grid;gap:5px;padding:8px;background:#fff;border:1px solid #d9d8eb;border-left:4px solid var(--side-accent);border-radius:12px}
+.side-panel-export{--side-accent:#2d8272;border-top-color:#c8dfd9;border-right-color:#c8dfd9;border-bottom-color:#c8dfd9}
+.site-sidebar a,.site-sidebar summary,.site-sidebar button{display:flex;width:100%;min-height:42px;align-items:center;gap:10px;padding:8px 10px;border:1px solid transparent;border-radius:9px;background:#fff;
+  color:var(--text);font:600 13px "Segoe UI",system-ui,sans-serif;text-align:left;text-decoration:none;white-space:nowrap;cursor:pointer}
+.site-sidebar a:hover,.site-sidebar summary:hover,.site-sidebar button:hover{background:#f2f1ff;border-color:#c8c3f5;color:#4334b1}
+.site-sidebar a[aria-current="page"]{background:#5429cc;border-color:#5429cc;color:#fff;box-shadow:0 3px 9px rgba(84,41,204,.24)}
+.site-sidebar .side-icon{flex:0 0 22px;text-align:center;font-size:1.05rem}
+.site-sidebar .side-caret{margin-left:auto;font-size:1.1rem;line-height:1}
+.site-sidebar details{min-width:0}
+.site-sidebar summary{list-style:none}
+.site-sidebar summary::-webkit-details-marker{display:none}
+.site-sidebar .side-submenu{display:grid;gap:4px;padding:2px 0 0 28px}
+.site-sidebar .side-submenu button{min-height:38px;border-color:#c9dfd9;background:#f1f8f6;color:#246f61;font-size:12px}
+.site-sidebar a:focus-visible,.site-sidebar button:focus-visible,.site-sidebar summary:focus-visible{outline:2px solid #1f77b4;outline-offset:2px}
 main{padding:16px 20px;max-width:1500px;margin:0 auto}
 .sec{margin-bottom:36px}
 .sec>h3{margin:0 0 12px;padding:8px 14px;background:#fff;border-left:8px solid var(--navy);color:var(--navy);font-size:20px;box-shadow:2px 3px 6px #0002}
@@ -42,7 +76,6 @@ main{padding:16px 20px;max-width:1500px;margin:0 auto}
 .panel h2{margin:0;background:var(--navy);color:#fff;font-size:15px;padding:4px 10px;font-weight:600}
 .box{height:330px;padding:8px;position:relative}
 .map{height:440px;background:#DDE3EA}
-.msg{padding:16px;color:#7A1F2B}
 .tw{overflow:auto}.tall{max-height:440px}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{padding:6px 9px;text-align:right;white-space:nowrap}
@@ -53,23 +86,65 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
 .pill{color:#fff;padding:2px 8px;border-radius:10px;font-size:12px}
 .legend{background:#fffc;padding:6px 8px;font-size:12px;line-height:1.6;border:1px solid #bbb}
 .legend i{display:inline-block;width:12px;height:12px;margin-right:6px;border:1px solid #888;vertical-align:-1px}
+.repeat-help{margin:8px 10px;color:#666;font-size:12px}
+.repeat-badge{display:inline-block;margin:1px 3px 1px 0;padding:2px 7px;border-radius:10px;background:#e8f0ff;color:#214d8a;font-size:11px;font-weight:700}
+.repeat-badge.repeat-cross{background:#fff1df;color:#8b5411}
+.repeat-none{color:#9299a3;font-size:12px}
 .dlab span{position:absolute;transform:translate(-50%,-50%);font-size:10px;font-weight:700;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff;white-space:nowrap;pointer-events:none}
 #err{background:#FBE9E9;border:1px solid #D99;padding:12px;margin:16px 20px;display:none}
 @media(max-width:900px){.two{grid-template-columns:1fr}}
+@media(max-width:700px){
+  body{padding-left:64px}
+  header{width:calc(100% + 64px);margin-left:-64px;padding-left:84px}
+  .site-sidebar{width:64px;padding:16px 6px}
+  .site-sidebar nav{gap:7px}
+  .site-sidebar .side-section-title{display:none}
+  .site-sidebar .side-panel{gap:4px;padding:4px;border:0;background:transparent}
+  .site-sidebar a,.site-sidebar summary,.site-sidebar button{justify-content:center;gap:0;padding:9px 4px}
+  .site-sidebar .side-label,.site-sidebar .side-caret{display:none}
+  .site-sidebar .side-submenu{position:fixed;left:64px;top:125px;width:180px;padding:8px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 4px 14px rgba(31,41,51,.16)}
+  .site-sidebar .side-submenu .side-label{display:inline}
+  .site-sidebar .side-submenu button{justify-content:flex-start;gap:10px;padding:8px 10px}
+  .site-sidebar details:not([open]) .side-submenu{display:none}
+}
 </style>
-</head>
+<link rel="stylesheet" href="dashboard-theme.css">
+<script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
+<aside class="site-sidebar" aria-label="Dashboard navigation">
+  <nav>
+    <p class="side-section-title">OVERVIEW</p>
+    <div class="side-panel">
+      <a href="index.html" class="side-link" title="PMC and Refusal Clusters"><span class="side-icon" aria-hidden="true">⌂</span><span class="side-label">PMC and Refusal Clusters</span></a>
+      <a href="leftover.html" class="side-link" aria-current="page" title="Leftover"><span class="side-icon" aria-hidden="true">▤</span><span class="side-label">Leftover</span></a>
+      <a href="south-kp.html" class="side-link" title="SKP UC Categorization"><span class="side-icon" aria-hidden="true">◈</span><span class="side-label">SKP UC Categorization</span></a>
+      <a href="influencer-orientation.html" class="side-link" title="Influencer Orientation"><span class="side-icon" aria-hidden="true">◎</span><span class="side-label">Influencer Orientation</span></a>
+    </div>
+    <p class="side-section-title">EXPORT DATA</p>
+    <details class="side-panel side-panel-export" open>
+      <summary title="Export data"><span class="side-icon" aria-hidden="true">⇩</span><span class="side-label">Export data</span><span class="side-caret" aria-hidden="true">−</span></summary>
+      <div class="side-submenu">
+        <label class="side-label" style="display:grid;gap:4px;padding:4px 2px;color:#6b7785;font-size:11px">Report scope
+          <select data-full-report-scope aria-label="Select pages for export" style="width:100%;min-width:0;padding:6px;border:1px solid #c9dfd9;border-radius:6px;background:#fff;color:#1f2933;font:inherit">
+            <option value="all">All Pages</option><option value="dashboard">PMC and Refusal Clusters</option><option value="leftover">Leftover</option><option value="southKp">SKP UC Categorization</option><option value="influencer">Influencer Orientation</option>
+          </select>
+        </label>
+        <button type="button" data-full-report-format="pptx" title="Export selected scope as PowerPoint"><span class="side-icon" aria-hidden="true">▧</span><span class="side-label">Report PowerPoint</span></button>
+        <button type="button" data-full-report-format="xlsx" title="Export selected scope as Excel"><span class="side-icon" aria-hidden="true">▦</span><span class="side-label">Report Excel</span></button>
+      </div>
+    </details>
+  </nav>
+</aside>
 <header>
-  <h1>Leftover due to Boycotts, Security and Any other Reason</h1>
-  <p class="subt">Intra Campaign Phase</p>
+  <h1>Leftover</h1>
+  <p class="subt">Boycotts, Security and Other Reasons | Intra Campaign Phase</p>
   <div class="filters">
-    <label>Campaign<select id="fc"><option value="">All</option></select></label>
-    <label>District<select id="fd"><option value="">All</option></select></label>
-    <label>Status<select id="fs"><option value="">All</option></select></label>
-    <label>Leftover Reason<select id="fr"><option value="">All</option></select></label>
+    <div class="fl"><div class="ms" id="ms-fc"><label>Campaign<button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button></label><div class="ms-panel"></div></div><select id="fc" hidden style="display:none!important"><option value="">All</option></select></div>
+    <div class="fl"><div class="ms" id="ms-fd"><label>District<button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button></label><div class="ms-panel"></div></div><select id="fd" hidden style="display:none!important"><option value="">All</option></select></div>
+    <div class="fl"><div class="ms" id="ms-fs"><label>Status<button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button></label><div class="ms-panel"></div></div><select id="fs" hidden style="display:none!important"><option value="">All</option></select></div>
+    <div class="fl"><div class="ms" id="ms-fr"><label>Leftover Reason<button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span>All</span></button></label><div class="ms-panel"></div></div><select id="fr" hidden style="display:none!important"><option value="">All</option></select></div>
     <div class="actions">
       <button type="button" id="refreshBtn" title="Reload latest dashboard data">Refresh</button>
-      <button type="button" id="exportPptBtn" class="primary" title="Download an editable PowerPoint for the current filters" disabled>Export PPT</button>
     </div>
   </div>
   <div class="cnt" id="cnt">Loading data…</div>
@@ -79,21 +154,52 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
 
 <script>
 // DATA SOURCE: Google Sheet "published CSV" link. UC and district boundaries: local map files.
-const DATA_URL='https://docs.google.com/spreadsheets/d/e/2PACX-1vSWZJ_Cdf4_3Ckx-ej3r0y5fpSmZhps5rntujgak8RUHbhaeM5827QWczB5SChFVJ7aYdQnj-kiUHR8/pub?gid=0&single=true&output=csv';
-const UC_TOPOJSON='maps/uc_wise.json';
-const DISTRICT_GEOJSON='maps/district_boundaries.geojson';
+const DATA_URL='https://docs.google.com/spreadsheets/d/e/2PACX-1vSWZJ_Cdf4_3Ckx-ej3r0y5fpSmZhps5rntujgak8RUHbhaeM5827QWczB5SChFVJ7aYdQnj-kiUHR8/pub?single=true&output=csv';
+const CAMPAIGN_SHEETS_URL='data/leftover-campaign-sheets.json';
+const UC_SHAPE='data/shp/ucs.zip';
+const DISTRICT_SHAPE='data/shp/districts.zip';
+let xlsxLoadPromise=null;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const num=v=>{v=parseFloat(String(v).replace(/,/g,''));return isNaN(v)?0:v};
 const fmt=v=>Math.round(v).toLocaleString('en-US');
 const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const FSEL={fc:new Set(),fd:new Set(),fs:new Set(),fr:new Set()};
+const trendExcluded=name=>{const n=norm(name);return(/borderinguc/.test(n)&&/jul/.test(n)&&/(2025|25)/.test(n))||(/^kp/.test(n)&&/spe/.test(n)&&/jul/.test(n)&&/(2026|26)/.test(n))||(/^kp/.test(n)&&/spe/.test(n)&&/aug/.test(n)&&/(2026|26)/.test(n))};
+function campaignLabel(){const v=[...FSEL.fc];return v.length===0?'':v.length<=2?v.join(' + '):v.length+' Campaigns'}
+function msInit(id){
+  const sel=$('#'+id),root=$('#ms-'+id),btn=root.querySelector('.ms-btn'),panel=root.querySelector('.ms-panel');
+  const opts=[...sel.options].map(o=>o.value).filter(Boolean);
+  panel.innerHTML='<div class="ms-tools"><button type="button" data-a="all">Select all</button><button type="button" data-a="none">Clear</button></div><div class="ms-list">'+
+    opts.map(v=>`<label class="ms-opt"><input type="checkbox" value="${esc(v)}"><span>${esc(v)}</span></label>`).join('')+'</div>';
+  const boxes=[...panel.querySelectorAll('input')];
+  const name=root.querySelector('label').firstChild.textContent.trim();btn.firstChild.textContent=name+': All';
+  const sync=()=>{
+    const set=FSEL[id];set.clear();boxes.forEach(b=>{if(b.checked)set.add(b.value)});
+    const v=[...set];btn.firstChild.textContent=name+': '+(v.length===0?'All':v.length===1?v[0]:v.length+' selected');btn.title=v.join(', ');
+    sel.value=v.length===1?v[0]:'';
+    render();
+  };
+  boxes.forEach(b=>b.onchange=sync);
+  panel.querySelector('.ms-tools').onclick=e=>{const a=e.target.dataset&&e.target.dataset.a;if(!a)return;boxes.forEach(b=>b.checked=a==='all');sync()};
+  document.body.appendChild(panel);
+  const place=()=>{const r=btn.getBoundingClientRect(),w=panel.offsetWidth||260;panel.style.top=(r.bottom+6)+'px';panel.style.left=Math.max(8,Math.min(r.left,window.innerWidth-w-8))+'px'};
+  root._place=place;panel._root=root;
+  btn.onclick=e=>{e.stopPropagation();const open=!root.classList.contains('open');msCloseAll();if(open){root.classList.add('open');panel.classList.add('open');btn.setAttribute('aria-expanded','true');place()}};
+  panel.onclick=e=>e.stopPropagation();
+}
+function msCloseAll(){document.querySelectorAll('.ms.open').forEach(m=>{m.classList.remove('open');m.querySelector('.ms-btn').setAttribute('aria-expanded','false')});document.querySelectorAll('.ms-panel.open').forEach(x=>x.classList.remove('open'))}
+document.addEventListener('click',msCloseAll);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')msCloseAll()});
+const msReplace=()=>document.querySelectorAll('.ms.open').forEach(m=>m._place&&m._place());
+window.addEventListener('scroll',msReplace,true);window.addEventListener('resize',msReplace);
 const COL={'Resolved':'#2E9E4F','Partially Resolved':'#F28C28','Not Resolved':'#7A1F2B'};
 const SEV={'Resolved':1,'Partially Resolved':2,'Not Resolved':3};
 const SEC=[{k:'boycott',t:'Leftover due to Boycott',w:'Boycotts'},{k:'security',t:'Leftover due to Security',w:'Security Cases'},{k:'other',t:'Leftover due to Others and HR',w:'Cases'}];
-const FIELDS={campaign:['campaign','round'],district:['districtname','district'],uc:['unioncouncil','ucname','uc'],status:['status','resolutionstatus','boycottstatus'],
+const FIELDS={campaign:['campaign','round','activity'],district:['districtname','district'],uc:['unioncouncil','ucname','uc'],status:['status','resolutionstatus','boycottstatus'],
   reason:['leftoverreason','reasonforleftover','leftoverdueto','reasontype','reasoncategory','leftover','reason'],detail:['reasonindetail','boycottreasonindetail','reasondetail','detail'],
-  actions:['actionsorefforts','actionsefforts','actions','efforts'],target:['target'],cov:['coverage','covered'],sna:['stillna'],sref:['stillref'],smiss:['stillmissed']};
-let all=[],cur=[],charts={},maps={},geo={},lk={},districtLabels={},districtBounds=new Map(),lastMapDistrict=null,GJ=null;
+  actions:['actionsorefforts','actionsefforts','actions','efforts'],target:['target'],cov:['coverage','covered'],sna:['stillna'],sref:['stillref'],smiss:['finalstillmissed','stillmissed']};
+let all=[],cur=[],charts={},maps={},geo={},lk={},districtLabels={},districtBounds=new Map(),lastMapDistrict=null,GJ=null,repeatIndex={campaignCounts:new Map(),sections:new Map()};
 Chart.register(ChartDataLabels);Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Chart.defaults.color='#444';
 
 function mapHeaders(hs){
@@ -111,75 +217,168 @@ function normStatus(s){
   return /not|unresolv/.test(l)?'Not Resolved':/partial/.test(l)?'Partially Resolved':/resolv/.test(l)?'Resolved':(s||'Not stated');
 }
 const secOf=r=>/boycott/i.test(r)?'boycott':/secur/i.test(r)?'security':'other';
+const MONTH_INDEX={january:1,jan:1,february:2,feb:2,march:3,mar:3,april:4,apr:4,may:5,june:6,jun:6,july:7,jul:7,august:8,aug:8,september:9,sept:9,sep:9,october:10,oct:10,november:11,nov:11,december:12,dec:12};
+function campaignSortKey(name){
+  const s=String(name||'').trim();
+  const monthMatch=s.match(/(?:^|[^a-z])(january|february|march|april|may|june|july|august|september|october|november|december|sept|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)(?=[^a-z]|$)/i);
+  const month=monthMatch?MONTH_INDEX[monthMatch[1].toLowerCase()]:0;
+  let year=0;
+  const year4=s.match(/(?:^|[^0-9])((?:19|20)\d{2})(?=$|[^0-9])/);
+  if(year4){
+    year=Number(year4[1]);
+  }else{
+    const afterMonth=monthMatch?s.slice(monthMatch.index+monthMatch[0].length):s;
+    const year2=afterMonth.match(/(\d{2})(?=$|[^0-9])/)||s.match(/(?:^|[^0-9])(\d{2})(?=$|[^0-9])/);
+    if(year2)year=2000+Number(year2[1]);
+  }
+  return year&&month?year*100+month:(year?year*100:Number.MAX_SAFE_INTEGER);
+}
+function compareCampaigns(a,b){
+  const diff=campaignSortKey(a)-campaignSortKey(b);
+  if(diff!==0)return diff;
+  return String(a).localeCompare(String(b),undefined,{numeric:true,sensitivity:'base'})||String(a).localeCompare(String(b));
+}
+function buildRepeatIndex(rows){
+  const campaignSets=new Map(),sections=new Map();
+  rows.forEach(row=>{
+    if(row.sec!=='boycott'&&row.sec!=='security')return;
+    const uc=norm(row.uc);
+    if(!uc||uc==='notstated')return;
+    const key=norm(row.dist)+'|'+uc,sectionSet=sections.get(key)||new Set();
+    sectionSet.add(row.sec);sections.set(key,sectionSet);
+    const campaignKey=key+'|'+row.sec,campaignSet=campaignSets.get(campaignKey)||new Set();
+    campaignSet.add(norm(row.camp));campaignSets.set(campaignKey,campaignSet);
+  });
+  return {campaignCounts:new Map([...campaignSets].map(([key,set])=>[key,set.size])),sections};
+}
+function repeatStatusMarkup(row){
+  if(row.sec!=='boycott'&&row.sec!=='security')return '<span class="repeat-none">—</span>';
+  const uc=norm(row.uc);
+  if(!uc||uc==='notstated')return '<span class="repeat-none">Not identified</span>';
+  const key=norm(row.dist)+'|'+uc,other=row.sec==='boycott'?'security':'boycott';
+  const count=repeatIndex.campaignCounts.get(key+'|'+row.sec)||0;
+  const sections=repeatIndex.sections.get(key)||new Set();
+  const labels=[];
+  if(count>1)labels.push(`<span class="repeat-badge">${count} campaigns</span>`);
+  if(sections.has(other))labels.push(`<span class="repeat-badge repeat-cross">Also ${other==='security'?'Security':'Boycotts'}</span>`);
+  return labels.join(' ')||'<span class="repeat-none">No repeat</span>';
+}
 const decode=b=>{try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){return new TextDecoder('windows-1252').decode(b)}};
+function loadXlsx(){
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  if(!xlsxLoadPromise){
+    xlsxLoadPromise=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+      script.onload=()=>window.XLSX?resolve(window.XLSX):reject(new Error('Excel library loaded without its browser API.'));
+      script.onerror=()=>reject(new Error('Could not load the Excel library. Check your internet connection and try again.'));
+      document.head.appendChild(script);
+    }).catch(error=>{xlsxLoadPromise=null;throw error});
+  }
+  return xlsxLoadPromise;
+}
+async function loadShape(path){
+  const result=await shp(new URL(path,location.href).href);
+  return Array.isArray(result)?result[0]:result;
+}
+
+async function loadLeftoverRows(){
+  const manifestResponse=await fetch(CAMPAIGN_SHEETS_URL,{cache:'no-store'});
+  if(!manifestResponse.ok)throw new Error(`Campaign sheet list returned HTTP ${manifestResponse.status}.`);
+  const sheets=await manifestResponse.json();
+  if(!Array.isArray(sheets)||!sheets.length)throw new Error('Campaign sheet list is empty or invalid.');
+  const results=await Promise.all(sheets.map(async sheet=>{
+    const url=new URL(DATA_URL);url.searchParams.set('gid',String(sheet.gid));
+    const response=await fetch(url.href,{cache:'no-store'});
+    if(!response.ok)throw new Error(`Campaign sheet "${sheet.name}" returned HTTP ${response.status}.`);
+    const parsed=Papa.parse(decode(await response.arrayBuffer()),{header:true,skipEmptyLines:'greedy',transformHeader:h=>h.trim()});
+    if(parsed.errors.length)throw new Error(`Could not parse campaign sheet "${sheet.name}": ${parsed.errors[0].message}`);
+    const M=mapHeaders(parsed.meta.fields),miss=['district','status','reason'].filter(f=>!M[f]);
+    if(miss.length)throw new Error(`Campaign sheet "${sheet.name}" is missing required columns: ${miss.join(', ')}.`);
+    const g=(o,f)=>M[f]?String(o[M[f]]??'').trim():'';
+    return parsed.data.map(o=>{
+      const t=num(g(o,'target')),c=num(g(o,'cov')),r={camp:g(o,'campaign')||sheet.name,dist:g(o,'district'),uc:g(o,'uc')||'Not stated',status:normStatus(g(o,'status')),
+        reason:g(o,'reason')||'Not stated',detail:g(o,'detail')||'Not stated',act:g(o,'actions'),t,c,na:num(g(o,'sna')),rf:num(g(o,'sref'))};
+      r.ms=M.smiss&&g(o,'smiss')!==''?num(g(o,'smiss')):Math.max(0,t-c);r.sec=secOf(r.reason);return r;
+    }).filter(row=>row.dist);
+  }));
+  return results.flat();
+}
 
 Promise.all([
-  fetch(DATA_URL).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}),
-  fetch(UC_TOPOJSON).then(r=>r.ok?r.json():null).catch(()=>null),
-  fetch(DISTRICT_GEOJSON).then(r=>r.ok?r.json():null).catch(()=>null)
-]).then(([b,topology,districtBoundaries])=>{
-  const p=Papa.parse(decode(b),{header:true,skipEmptyLines:'greedy',transformHeader:h=>h.trim()});
-  const M=mapHeaders(p.meta.fields),miss=['district','status','reason'].filter(f=>!M[f]);
-  if(miss.length){
-    $('#err').style.display='block';
-    $('#err').innerHTML='Could not find these columns: <b>'+miss.join(', ')+'</b>. Columns found in your file: '+esc(p.meta.fields.join(' | '))+'. Rename your headers (for example District, Status, Leftover Reason) or tell me the exact names.';
-    $('#cnt').textContent='';return;
-  }
-  const g=(o,f)=>M[f]?String(o[M[f]]??'').trim():'';
-  all=p.data.map(o=>{
-    const t=num(g(o,'target')),c=num(g(o,'cov')),r={camp:g(o,'campaign'),dist:g(o,'district'),uc:g(o,'uc')||'Not stated',status:normStatus(g(o,'status')),
-      reason:g(o,'reason')||'Not stated',detail:g(o,'detail')||'Not stated',act:g(o,'actions'),t,c,na:num(g(o,'sna')),rf:num(g(o,'sref'))};
-    r.ms=M.smiss&&g(o,'smiss')!==''?num(g(o,'smiss')):Math.max(0,t-c);r.sec=secOf(r.reason);return r;
-  }).filter(r=>r.dist&&!/\bNID[\s_\-]*(feb|february)[\s_\-,'’]*(20)?24\b/i.test(r.camp));
+  loadLeftoverRows(),
+  loadShape(UC_SHAPE).catch(error=>{console.error('Could not load UC boundaries',error);return null}),
+  loadShape(DISTRICT_SHAPE).catch(error=>{console.error('Could not load district boundaries',error);return null})
+]).then(([rows,ucBoundaries,districtBoundaries])=>{
+  all=rows;
+  repeatIndex=buildRepeatIndex(all);
   $('#main').innerHTML=SEC.map(secHTML).join('');
-  const fill=(id,l)=>[...new Set(l.filter(Boolean))].sort().forEach(v=>$(id).add(new Option(v,v)));
-  fill('#fc',all.map(r=>r.camp));fill('#fd',all.map(r=>r.dist));fill('#fs',all.map(r=>r.status));fill('#fr',all.map(r=>r.reason));
-  ['fc','fd','fs','fr'].forEach(i=>$('#'+i).onchange=render);
-  const ucObject=topology&&topology.objects&&topology.objects['UC_Wise Shpape File'];
-  GJ=ucObject?prep(topojson.feature(topology,ucObject)):null;
-  initMaps(districtBoundaries);$('#exportPptBtn').disabled=false;render();
-}).catch(e=>{console.error(e);$('#err').style.display='block';$('#err').innerHTML='Something went wrong while loading the dashboard ('+esc(String(e&&e.message||e||'data file could not be fetched'))+'). Data source: <b>'+esc(DATA_URL)+'</b>. Keep it next to index.html and open the page through GitHub Pages or a local server, or check the published Google Sheet link.';$('#cnt').textContent=''});
+  const fill=(id,l,cmp)=>[...new Set(l.filter(Boolean))].sort(cmp).forEach(v=>$(id).add(new Option(v,v)));
+  fill('#fc',all.map(r=>r.camp),compareCampaigns);fill('#fd',all.map(r=>r.dist));fill('#fs',all.map(r=>r.status));fill('#fr',all.map(r=>r.reason));
+  ['fc','fd','fs','fr'].forEach(msInit);
+  GJ=prep(ucBoundaries);
+  initMaps(districtBoundaries);render();
+}).catch(error=>{console.error('Could not load Leftover Dashboard data',error);$('#err').style.display='block';$('#err').textContent=`Could not load Leftover Dashboard data: ${error.message||error}`;$('#cnt').textContent=''});
 
 function secHTML(s){const k=s.k;return `<section class="sec"><h3>${s.t}</h3>
 <div class="cards" id="${k}-cards"></div>
 <div class="two"><div class="panel"><h2>District and UC wise map</h2><div class="map" id="${k}-map"></div></div>
 <div class="panel"><h2>District wise summary</h2><div class="tw tall"><table id="${k}-tab"></table></div></div></div>
+<div class="panel" style="margin-bottom:14px"><h2>Campaign-wise Status Trend</h2><div class="box"><canvas id="${k}-trend"></canvas></div></div>
+<div class="panel" style="margin-bottom:14px"><h2>District-wise Reported, Resolved / Partially Resolved and Pending</h2><div class="box" style="height:380px"><canvas id="${k}-dr"></canvas></div></div>
 <div class="three"><div class="panel"><h2>Status</h2><div class="box"><canvas id="${k}-st"></canvas></div></div>
-<div class="panel"><h2>Reason in detail</h2><div class="box"><canvas id="${k}-rs"></canvas></div></div>
 <div class="panel"><h2>District wise target, covered and still missed</h2><div class="box" id="${k}-dbox"><canvas id="${k}-ds"></canvas></div></div></div>
-<div class="panel"><h2>Detailed list</h2><div class="tw tall"><table id="${k}-det"></table></div></div></section>`}
+<div class="panel"><h2>Detailed list</h2><p class="repeat-help">UC repeats are counted across distinct campaigns in the full dataset, independent of the current filters. Cross-category badges flag UCs also listed under the other section.</p><div class="tw tall"><table id="${k}-det"></table></div></div></section>`}
 
 function mk(id,type,labels,ds,o={}){
   charts[id]&&charts[id].destroy();
   const dn=type==='doughnut',cat=o.h?'y':'x',val=o.h?'x':'y',ctr=dn||o.st;
   charts[id]=new Chart($('#'+id),{type,data:{labels,datasets:ds},options:{maintainAspectRatio:false,indexAxis:o.h?'y':'x',
     layout:{padding:{top:dn?0:16,right:o.h&&!o.st?30:8}},
-    plugins:{legend:{display:dn||ds.length>1,position:'bottom'},tooltip:{callbacks:o.tt||{}},
-      datalabels:{display:c=>c.dataset.data[c.dataIndex]>0,color:ctr?'#fff':'#333',font:{weight:'600',size:10},anchor:ctr?'center':'end',align:ctr?'center':'end',formatter:v=>fmt(v)}},
+    plugins:{legend:{display:dn||ds.length>1,position:'bottom',labels:{usePointStyle:true,padding:14}},tooltip:{callbacks:o.tt||{}},
+      datalabels:{display:c=>(o.dl||labels.length<=12)&&c.dataset.data[c.dataIndex]>0,clip:false,color:ctr?'#fff':'#333',font:{weight:'600',size:o.dlSize||10},anchor:ctr?'center':'end',align:ctr?'center':'end',formatter:v=>fmt(v)}},
     ...(dn?{cutout:'55%'}:{scales:{[cat]:{stacked:!!o.st,grid:{display:false},ticks:o.ticks||{}},[val]:{stacked:!!o.st,beginAtZero:true,grid:{color:'#E8E8E8'}}}})}});
 }
 
 function render(){
-  const C=$('#fc').value,D=$('#fd').value,S=$('#fs').value,R=$('#fr').value;
-  cur=all.filter(r=>(!C||r.camp===C)&&(!D||r.dist===D)&&(!S||r.status===S)&&(!R||r.reason===R));
-  if(D!==lastMapDistrict){
-    lastMapDistrict=D;
-    const bounds=D?districtBounds.get(norm(D)):null;
-    if(D&&!bounds)console.error('No map boundary found for district:',D);
+  const C=FSEL.fc,D=FSEL.fd,S=FSEL.fs,R=FSEL.fr;
+  cur=all.filter(r=>(!C.size||C.has(r.camp))&&(!D.size||D.has(r.dist))&&(!S.size||S.has(r.status))&&(!R.size||R.has(r.reason)));
+  const dKey=[...D].sort().join('|');
+  if(dKey!==lastMapDistrict){
+    lastMapDistrict=dKey;
+    let bounds=null;
+    D.forEach(d=>{const b=districtBounds.get(norm(d));if(!b){console.error('No map boundary found for district:',d);return}bounds=bounds?bounds.extend(b):L.latLngBounds(b.getSouthWest(),b.getNorthEast())});
     SEC.forEach(s=>{const m=maps[s.k];if(m)m.fitBounds(bounds||geo[s.k].getBounds(),bounds?{padding:[12,12],maxZoom:10}:undefined)});
   }
   $('#cnt').textContent=fmt(cur.length)+' of '+fmt(all.length)+' records shown.';
   SEC.forEach(s=>renderSec(s,cur.filter(r=>r.sec===s.k)));
 }
+function renderCampaignStatusTrend(sectionKey){
+  const campaigns=[...new Set(all.map(r=>r.camp).filter(c=>c&&!trendExcluded(c)))].sort(compareCampaigns);
+  const D=FSEL.fd,ST=FSEL.fs,R=FSEL.fr;
+  const base=all.filter(r=>r.sec===sectionKey&&(!D.size||D.has(r.dist))&&(!ST.size||ST.has(r.status))&&(!R.size||R.has(r.reason)));
+  const statuses=['Resolved','Partially Resolved','Not Resolved'];
+  const data=statuses.map(status=>({
+    label:status,
+    data:campaigns.map(campaign=>base.filter(r=>r.camp===campaign&&r.status===status).length),
+    backgroundColor:COL[status],
+    borderColor:COL[status],
+    borderWidth:1
+  }));
+  const id=sectionKey+'-trend';
+  mk(id,'bar',campaigns,data,{st:true,ticks:{precision:0},dl:true,dlSize:campaigns.length>12?9:10});
+}
 function renderSec(s,rows){
   const k=s.k,S=(f,a=rows)=>a.reduce((x,r)=>x+r[f],0);
+  renderCampaignStatusTrend(k);
   const ok=rows.filter(r=>r.status==='Resolved'||r.status==='Partially Resolved'),nr=rows.filter(r=>r.status==='Not Resolved');
+  const pendingMissed=Math.max(0,S('t',nr)-S('c',nr));
   const cd=(l,v,sub)=>`<div class="card"><span>${l}</span><b>${v}</b><small>${sub||'&nbsp;'}</small></div>`;
   $('#'+k+'-cards').innerHTML=
     cd('Districts / Union Councils reported',fmt(new Set(rows.map(r=>r.dist)).size)+' / '+fmt(new Set(rows.map(r=>r.dist+'|'+r.uc)).size))+
     cd('Reported '+s.w,fmt(rows.length),'Total target: '+fmt(S('t')))+
-    cd('Resolved + Partially resolved '+s.w,fmt(ok.length),'Coverage: '+fmt(S('c',ok)))+
-    cd('Not resolved '+s.w,fmt(nr.length),'Still missed: '+fmt(S('ms',nr)));
+    cd('Resolved + Partially resolved '+s.w,fmt(ok.length),k==='boycott'?'Coverage: '+fmt(S('c',ok)):'Target: '+fmt(S('t',ok))+' | Coverage: '+fmt(S('c',ok)))+
+    cd('Pending '+s.w,fmt(nr.length),k==='boycott'?'Still missed: '+fmt(pendingMissed):'Target: '+fmt(S('t',nr))+' | Coverage: '+fmt(S('c',nr))+' | Still missed: '+fmt(S('ms',nr)));
   // district table
   const dm=new Map();
   rows.forEach(r=>{let d=dm.get(r.dist);if(!d)dm.set(r.dist,d={ucs:new Set(),n:0,res:0,par:0,nr:0,t:0,c:0,nr2:0,ms:0});
@@ -194,16 +393,20 @@ function renderSec(s,rows){
   // charts
   const st=Object.keys(COL);
   mk(k+'-st','doughnut',st,[{data:st.map(x=>rows.filter(r=>r.status===x).length),backgroundColor:st.map(x=>COL[x])}]);
-  const rm=new Map();rows.forEach(r=>rm.set(r.detail,(rm.get(r.detail)||0)+1));const rl=[...rm].sort((a,b)=>b[1]-a[1]).slice(0,10);
-  mk(k+'-rs','bar',rl.map(x=>x[0]),[{data:rl.map(x=>x[1]),backgroundColor:'#0A1450'}],
-    {ticks:{maxRotation:60,callback(v){const l=this.getLabelForValue(v);return l.length>16?l.slice(0,15)+'…':l}},tt:{title:i=>i[0].label}});
+  const dr=[...dm].sort((a,b)=>b[1].n-a[1].n||a[0].localeCompare(b[0]));
+  mk(k+'-dr','bar',dr.map(x=>x[0]),[
+    {label:'Resolved / Partially resolved',backgroundColor:'#2E9E4F',borderColor:'#2E9E4F',borderWidth:1,data:dr.map(x=>x[1].res+x[1].par)},
+    {label:'Pending',backgroundColor:'#7A1F2B',borderColor:'#7A1F2B',borderWidth:1,data:dr.map(x=>x[1].nr)},
+    {type:'line',label:'Reported (total)',data:dr.map(x=>x[1].n),showLine:false,pointRadius:0,pointHoverRadius:0,backgroundColor:'#0A1450',borderColor:'#0A1450',
+      datalabels:{anchor:'end',align:'top',color:'#0A1450',font:{weight:'700',size:10}}}
+  ],{st:true,dl:true,dlSize:dr.length>20?9:10,ticks:{precision:0,maxRotation:60,minRotation:dr.length>12?45:0,autoSkip:false}});
   const dd=[...dm].sort((a,b)=>b[1].t-a[1].t).slice(0,40);
   $('#'+k+'-dbox').style.height=Math.max(330,dd.length*28+90)+'px';
   mk(k+'-ds','bar',dd.map(x=>x[0]),[{label:'Target',backgroundColor:'#118DFF',data:dd.map(x=>x[1].t)},{label:'Covered',backgroundColor:'#2E9E4F',data:dd.map(x=>x[1].c)},{label:'Still missed',backgroundColor:'#7A1F2B',data:dd.map(x=>x[1].ms)}],{h:true,st:true});
   // detail list
   const sorted=[...rows].sort((a,b)=>a.dist.localeCompare(b.dist)||a.uc.localeCompare(b.uc));
-  $('#'+k+'-det').innerHTML=`<thead><tr><th class="l">District Name</th><th class="l">UC Name</th><th class="l">Reason in detail</th><th class="l">Status</th><th class="l">Actions / Efforts for resolution</th><th>Target</th><th>Coverage</th><th>Still NA</th><th>Still Ref</th><th>Still Missed</th></tr></thead><tbody>${
-    sorted.map(r=>`<tr><td class="l">${esc(r.dist)}</td><td class="l">${esc(r.uc)}</td><td class="l w">${esc(r.detail)}</td><td class="l"><span class="pill" style="background:${COL[r.status]||'#888'}">${esc(r.status)}</span></td><td class="l w">${esc(r.act)}</td><td>${fmt(r.t)}</td><td>${fmt(r.c)}</td><td>${fmt(r.na)}</td><td>${fmt(r.rf)}</td><td>${fmt(r.ms)}</td></tr>`).join('')||'<tr><td class="l" colspan="10">No records.</td></tr>'}</tbody>`;
+  $('#'+k+'-det').innerHTML=`<thead><tr><th class="l">District Name</th><th class="l">Campaign Name</th><th class="l">UC Name</th><th class="l">UC repeat</th>${(k==='security'||k==='other')?'':'<th class="l">Reason in detail</th>'}<th class="l">Status</th>${(k==='security'||k==='other')?'':'<th class="l">Actions / Efforts for resolution</th>'}<th>Target</th><th>Coverage</th><th>Still NA</th><th>Still Ref</th><th>Still Missed</th></tr></thead><tbody>${
+    sorted.map(r=>`<tr><td class="l">${esc(r.dist)}</td><td class="l">${esc(r.camp)}</td><td class="l">${esc(r.uc)}</td><td class="l">${repeatStatusMarkup(r)}</td>${(k==='security'||k==='other')?'':`<td class="l w">${esc(r.detail)}</td>`}<td class="l"><span class="pill" style="background:${COL[r.status]||'#888'}">${esc(r.status)}</span></td>${(k==='security'||k==='other')?'':`<td class="l w">${esc(r.act)}</td>`}<td>${fmt(r.t)}</td><td>${fmt(r.c)}</td><td>${fmt(r.na)}</td><td>${fmt(r.rf)}</td><td>${fmt(r.ms)}</td></tr>`).join('')||`<tr><td class="l" colspan="${(k==='security'||k==='other')?10:12}">No records.</td></tr>`}</tbody>`;
   // map
   lk[k]=lookup(rows);geo[k]&&geo[k].setStyle(sty(k));
   const labelData=districtLabels[k];
@@ -236,17 +439,18 @@ const ent=(k,f)=>lk[k]&&lk[k].get(f._dk?f._dk+'|'+f._uk:'*|'+f._uk);
 const sty=k=>f=>{const e=ent(k,f);return e?{fillColor:COL[e.status]||'#999',fillOpacity:.92,color:'#444',weight:.6}:{fillColor:'#fff',fillOpacity:.5,color:'#999',weight:.4}};
 function initMaps(districtBoundaries){
   districtBounds.clear();
-  ((districtBoundaries&&districtBoundaries.features)||[]).forEach(f=>{const d=norm(pick(f.properties,['district'])),b=L.geoJSON(f).getBounds();if(d&&b.isValid())districtBounds.set(d,b)});
+  const districtFeatures=districtBoundaries&&districtBoundaries.features||[];
+  districtFeatures.forEach(f=>{const d=norm(pick(f.properties,['district'])),b=L.geoJSON(f).getBounds();if(d&&b.isValid())districtBounds.set(d,b)});
   SEC.forEach((s,i)=>{
     const el=$('#'+s.k+'-map');
-    if(!GJ||!districtBoundaries||!districtBoundaries.features){el.innerHTML='<p class="msg">Could not load map boundaries. Check that <b>'+esc(UC_TOPOJSON)+'</b> and <b>'+esc(DISTRICT_GEOJSON)+'</b> are present in the deployed dashboard folder.</p>';return}
+    if(!GJ||!GJ.features||!GJ.features.length||!districtFeatures.length){el.innerHTML='<p class="msg">Could not load map boundaries. Check that <b>'+esc(UC_SHAPE)+'</b> and <b>'+esc(DISTRICT_SHAPE)+'</b> are available.</p>';return}
     const m=L.map(el,{zoomSnap:.25,attributionControl:false});maps[s.k]=m;
     const lg=L.control({position:'bottomleft'});
     lg.onAdd=()=>{const d=L.DomUtil.create('div','legend');d.innerHTML=[['Resolved','#2E9E4F'],['Partially Resolved','#F28C28'],['Not Resolved','#7A1F2B'],['Not reported','#fff']].map(([t,c])=>`<i style="background:${c}"></i>${t}`).join('<br>');return d};lg.addTo(m);
     geo[s.k]=L.geoJSON(GJ,{style:sty(s.k),onEachFeature:(f,l)=>l.bindTooltip(()=>{const e=ent(s.k,f);return `<b>${esc(f._uc||'UC')}</b>${f._d?' ('+esc(f._d)+')':''}<br>`+(e?`${esc(e.status)}<br>Target ${fmt(e.t)}, still missed ${fmt(e.ms)}`:'No report')},{sticky:true})}).addTo(m);
     L.geoJSON(districtBoundaries,{style:{color:'#111',weight:3,opacity:1,fill:false},interactive:false}).addTo(m);
     m.fitBounds(geo[s.k].getBounds());
-    const labels=L.layerGroup(),markers=new Map();districtBoundaries.features.forEach(f=>{const d=norm(pick(f.properties,['district'])),short=pick(f.properties,['shortname']),b=L.geoJSON(f).getBounds();if(d&&short&&b.isValid())markers.set(d,L.marker(b.getCenter(),{interactive:false,icon:L.divIcon({className:'dlab',html:'<span>'+esc(short)+'</span>',iconSize:[0,0]})}))});
+    const labels=L.layerGroup(),markers=new Map();districtFeatures.forEach(f=>{const d=norm(pick(f.properties,['district'])),short=pick(f.properties,['shortname']),b=L.geoJSON(f).getBounds();if(d&&short&&b.isValid())markers.set(d,L.marker(b.getCenter(),{interactive:false,icon:L.divIcon({className:'dlab',html:'<span>'+esc(short)+'</span>',iconSize:[0,0]})}))});
     districtLabels[s.k]={group:labels,markers};
     const toggleLabels=()=>{if(m.getZoom()>=8&&labels.getLayers().length)labels.addTo(m);else m.removeLayer(labels)};
     m.on('zoomend',toggleLabels);toggleLabels();
@@ -254,11 +458,10 @@ function initMaps(districtBoundaries){
 }
 
 $('#refreshBtn').addEventListener('click',()=>window.location.reload());
-$('#exportPptBtn').addEventListener('click',exportPowerPoint);
-
 async function exportPowerPoint(){
   const button=$('#exportPptBtn');
   button.disabled=true;
+  $('#exportExcelBtn').disabled=true;
   button.textContent='Preparing PPT...';
   try{
     if(typeof PptxGenJS==='undefined')throw new Error('PowerPoint export library is unavailable. Check your internet connection and try again.');
@@ -271,7 +474,7 @@ async function exportPowerPoint(){
     const W=13.333,H=7.5,TEAL='278579',DARK='17483F',PALE='E7F1F8',INK='222222',GRID='C9D2D1';
     const now=new Date(),dateText=now.toLocaleDateString('en-GB'),timeText=now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
     const dateLine=`Date: ${dateText}, Time: ${timeText}`;
-    const selectedCampaign=$('#fc').value;
+    const selectedCampaign=campaignLabel();
     const campaigns=[...new Set(cur.map(r=>r.camp).filter(Boolean))];
     const campaign=selectedCampaign||(campaigns.length===1?campaigns[0]:'All Campaigns');
     const campaignLine=`${campaign} - PEOC - KP`;
@@ -426,13 +629,38 @@ async function exportPowerPoint(){
     const presentation=zip.file('ppt/presentation.xml');
     if(!presentation)throw new Error('Generated presentation is missing its main XML part.');
     let presentationXml=await presentation.async('string');
-    // PowerPoint requires notesMasterIdLst before sldIdLst in the presentation part.
     const notesMaster=presentationXml.match(/<p:notesMasterIdLst\b[\s\S]*?<\/p:notesMasterIdLst>/);
     const slideMasters=presentationXml.match(/<p:sldMasterIdLst\b[\s\S]*?<\/p:sldMasterIdLst>/);
     if(!notesMaster||!slideMasters)throw new Error('Could not normalize the presentation structure.');
     presentationXml=presentationXml.replace(notesMaster[0],'');
     presentationXml=presentationXml.replace(slideMasters[0],slideMasters[0]+notesMaster[0]);
     zip.file('ppt/presentation.xml',presentationXml);
+
+    for(const slidePath of Object.keys(zip.files).filter(path=>/^ppt\/slides\/slide\d+\.xml$/.test(path))){
+      let slideXml=await zip.file(slidePath).async('string');
+      const ids=new Set();
+      let nextId=0;
+      slideXml=slideXml.replace(/(<p:cNvPr\b[^>]*\bid=")(\d+)(")/g,(match,prefix,value,suffix)=>{
+        let id=Number(value);
+        if(ids.has(id)){
+          do{id=++nextId}while(ids.has(id));
+        }
+        ids.add(id);
+        nextId=Math.max(nextId,id);
+        return prefix+id+suffix;
+      });
+      if([...slideXml.matchAll(/<p:cNvPr\b[^>]*\bid="\d+"/g)].length!==ids.size)throw new Error(`Could not normalize shape IDs in ${slidePath}.`);
+      zip.file(slidePath,slideXml);
+    }
+
+    const contentTypes=zip.file('[Content_Types].xml');
+    if(!contentTypes)throw new Error('Generated presentation is missing its content types.');
+    let contentTypesXml=await contentTypes.async('string');
+    for(const match of [...contentTypesXml.matchAll(/<Override\s+PartName="([^"]+)"[^>]*\/>/g)]){
+      const partPath=match[1].replace(/^\//,'');
+      if(partPath.startsWith('ppt/slideMasters/')&&!zip.file(partPath))contentTypesXml=contentTypesXml.replace(match[0],'');
+    }
+    zip.file('[Content_Types].xml',contentTypesXml);
     const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.presentationml.presentation'});
     const url=URL.createObjectURL(blob),link=document.createElement('a');
     link.href=url;link.download=fileName;document.body.appendChild(link);link.click();link.remove();
@@ -442,9 +670,74 @@ async function exportPowerPoint(){
     $('#err').textContent='Could not export PowerPoint: '+(error&&error.message?error.message:String(error));
   }finally{
     button.disabled=false;
-    button.textContent='Export PPT';
+    button.textContent='PowerPoint';
+    $('#exportExcelBtn').disabled=false;
+  }
+}
+
+async function exportExcel(){
+  const button=$('#exportExcelBtn');
+  button.disabled=true;
+  $('#exportPptBtn').disabled=true;
+  button.textContent='Preparing Excel...';
+  try{
+    const XLSX=await loadXlsx();
+    const summarize=rows=>({
+      reported:rows.length,
+      resolved:rows.filter(r=>r.status==='Resolved').length,
+      partial:rows.filter(r=>r.status==='Partially Resolved').length,
+      pending:rows.filter(r=>r.status==='Not Resolved').length,
+      target:rows.reduce((total,r)=>total+r.t,0),
+      covered:rows.reduce((total,r)=>total+r.c,0),
+      naRef:rows.reduce((total,r)=>total+r.na+r.rf,0),
+      leftover:rows.reduce((total,r)=>total+r.ms,0)
+    });
+    const sectionNames={boycott:'Boycott',security:'Security',other:'Other / HR'};
+    const summaryRows=[['Section','Reported','Resolved','Partially Resolved','Pending','Target','Covered','NA / Ref','Leftover']];
+    const groupedDistricts=new Map();
+    for(const section of SEC){
+      const rows=cur.filter(r=>r.sec===section.k),stats=summarize(rows);
+      summaryRows.push([sectionNames[section.k],stats.reported,stats.resolved,stats.partial,stats.pending,stats.target,stats.covered,stats.naRef,stats.leftover]);
+      for(const row of rows){
+        const key=section.k+'|'+row.dist;
+        if(!groupedDistricts.has(key))groupedDistricts.set(key,{section:sectionNames[section.k],district:row.dist,rows:[]});
+        groupedDistricts.get(key).rows.push(row);
+      }
+    }
+    const districtRows=[['Section','District','Reported','Resolved','Partially Resolved','Pending','Target','Covered','NA / Ref','Leftover']];
+    for(const group of [...groupedDistricts.values()].sort((a,b)=>a.section.localeCompare(b.section)||a.district.localeCompare(b.district))){
+      const stats=summarize(group.rows);
+      districtRows.push([group.section,group.district,stats.reported,stats.resolved,stats.partial,stats.pending,stats.target,stats.covered,stats.naRef,stats.leftover]);
+    }
+    const detailRows=[['Campaign','Section','District','Union Council','Reason Category','Reason Details','Status','Actions / Efforts','Target','Covered','NA / Ref','Leftover']];
+    for(const row of cur){
+      detailRows.push([row.camp,sectionNames[row.sec],row.dist,row.uc,row.reason,row.detail,row.status,row.act,row.t,row.c,row.na+row.rf,row.ms]);
+    }
+    const workbook=XLSX.utils.book_new();
+    const addSheet=(rows,name,widths)=>{
+      const sheet=XLSX.utils.aoa_to_sheet(rows);
+      sheet['!cols']=widths.map(wch=>({wch}));
+      XLSX.utils.book_append_sheet(workbook,sheet,name);
+    };
+    addSheet(summaryRows,'Summary',[20,13,13,20,13,14,14,13,14]);
+    addSheet(districtRows,'By District',[18,22,13,13,20,13,14,14,13,14]);
+    addSheet(detailRows,'Filtered Records',[20,17,22,24,24,42,20,42,14,14,13,14]);
+    const selectedCampaign=campaignLabel();
+    const campaign=selectedCampaign||'All Campaigns';
+    const safeCampaign=campaign.replace(/[<>:"|?*]/g,'-').replace(/[\\/]/g,'-');
+    const timestamp=new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
+    XLSX.writeFile(workbook,`Intra-Campaign Leftover Status - ${safeCampaign} - ${timestamp}.xlsx`);
+  }catch(error){
+    console.error('Could not export Excel',error);
+    $('#err').style.display='block';
+    $('#err').textContent='Could not export Excel: '+(error&&error.message?error.message:String(error));
+  }finally{
+    button.disabled=false;
+    button.textContent='Excel';
+    $('#exportPptBtn').disabled=false;
   }
 }
 </script>
+<script src="dashboard-export.js"></script>
 </body>
 </html>
