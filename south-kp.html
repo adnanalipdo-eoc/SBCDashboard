@@ -68,6 +68,9 @@
   .analysis-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.9fr);gap:16px;align-items:stretch}
   .analysis-grid .panel{margin:0}
   #categoryMap{height:540px;border:1px solid var(--border);border-radius:8px;background:#eef2f5}
+  .district-label{background:transparent;border:0;box-shadow:none;padding:0;color:#111827;font-weight:700;font-size:12px;letter-spacing:.02em;white-space:nowrap;pointer-events:none;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff,0 0 4px #fff}
+  .district-label::before{display:none}
+  .campaign-mini-map .district-label{font-size:8.5px;letter-spacing:0;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff}
   .map-legend{display:flex;flex-wrap:wrap;gap:8px 14px;padding-top:10px}
   .legend-item{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--text)}
   .legend-swatch{width:13px;height:13px;border:1px solid #64748b;border-radius:3px;flex:0 0 13px}
@@ -511,6 +514,40 @@ function featureStyle(feature){
   };
 }
 
+function districtCentroids(features){
+  const acc=new Map();
+  const addRing=(ring,entry)=>{
+    let a=0,cx=0,cy=0;
+    for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+      const [x0,y0]=ring[j],[x1,y1]=ring[i],f=x0*y1-x1*y0;
+      a+=f;cx+=(x0+x1)*f;cy+=(y0+y1)*f;
+    }
+    if(!a)return;
+    entry.area+=a/2;entry.cx+=cx/6;entry.cy+=cy/6;
+  };
+  features.forEach(feature=>{
+    const name=feature.properties&&feature.properties.District;
+    const geometry=feature.geometry;
+    if(!name||!geometry)return;
+    const key=norm(name);
+    if(!acc.has(key))acc.set(key,{name,area:0,cx:0,cy:0});
+    const entry=acc.get(key);
+    const polygons=geometry.type==="Polygon"?[geometry.coordinates]:geometry.type==="MultiPolygon"?geometry.coordinates:[];
+    polygons.forEach(polygon=>{if(polygon[0])addRing(polygon[0],entry)});
+  });
+  return [...acc.values()].filter(entry=>entry.area).map(entry=>({label:districtLabel(entry.name),lng:entry.cx/entry.area,lat:entry.cy/entry.area}));
+}
+
+function addDistrictLabels(map,features){
+  const group=L.layerGroup();
+  districtCentroids(features).forEach(item=>{
+    L.circleMarker([item.lat,item.lng],{radius:0,opacity:0,fillOpacity:0,interactive:false})
+      .bindTooltip(escapeHtml(item.label),{permanent:true,direction:"center",className:"district-label",interactive:false})
+      .addTo(group);
+  });
+  return group.addTo(map);
+}
+
 function featureTooltip(feature,campaign=selectedCampaign()){
   const properties=feature.properties||{};
   const record=recordForFeature(feature);
@@ -550,6 +587,7 @@ function renderCampaignMaps(){
         style:feature=>campaignFeatureStyle(feature,campaign),
         onEachFeature:(feature,featureLayer)=>featureLayer.bindTooltip(()=>featureTooltip(feature,campaign),{sticky:true,direction:"top"})
       }).addTo(map);
+      addDistrictLabels(map,state.features);
       const bounds=layer.getBounds();
       if(bounds.isValid())map.fitBounds(bounds,{padding:[4,4]});
       state.campaignMaps.set(campaign.key,{map,layer});
@@ -685,6 +723,7 @@ function initializeMap(){
     style:featureStyle,
     onEachFeature:(feature,layer)=>layer.bindTooltip(()=>featureTooltip(feature),{sticky:true,direction:"top"})
   }).addTo(state.map);
+  addDistrictLabels(state.map,state.features);
   L.control.scale({metric:true,imperial:false}).addTo(state.map);
 }
 
