@@ -108,6 +108,13 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
   .site-sidebar details:not([open]) .side-submenu{display:none}
 }
 </style>
+<style>
+.panel h2.has-export{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.panel h2 .pexp{display:inline-flex;gap:6px;flex:0 0 auto}
+.panel h2 .pexp button{font:600 11px "Segoe UI",system-ui,sans-serif;padding:2px 9px;border:1px solid rgba(255,255,255,.7);border-radius:4px;background:transparent;color:#fff;cursor:pointer;line-height:1.5}
+.panel h2 .pexp button:hover{background:#fff;color:var(--navy)}
+.panel h2 .pexp button:disabled{opacity:.6;cursor:wait}
+</style>
 <link rel="stylesheet" href="dashboard-theme.css">
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
@@ -115,6 +122,7 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
   <nav>
     <p class="side-section-title">OVERVIEW</p>
     <div class="side-panel">
+      <a href="refusal-profiling.html" class="side-link" title="Refusal Profiling"><span class="side-icon" aria-hidden="true">◑</span><span class="side-label">Refusal Profiling</span></a>
       <a href="index.html" class="side-link" title="PMC and Refusal Clusters"><span class="side-icon" aria-hidden="true">⌂</span><span class="side-label">PMC and Refusal Clusters</span></a>
       <a href="leftover.html" class="side-link" aria-current="page" title="Leftover"><span class="side-icon" aria-hidden="true">▤</span><span class="side-label">Leftover</span></a>
       <a href="south-kp.html" class="side-link" title="SKP UC Categorization"><span class="side-icon" aria-hidden="true">◈</span><span class="side-label">SKP UC Categorization</span></a>
@@ -155,6 +163,7 @@ tfoot td{font-weight:700;border-top:2px solid #118DFF;position:sticky;bottom:0;b
 <script>
 // DATA SOURCE: Google Sheet "published CSV" link. UC and district boundaries: local map files.
 const DATA_URL='https://docs.google.com/spreadsheets/d/e/2PACX-1vSWZJ_Cdf4_3Ckx-ej3r0y5fpSmZhps5rntujgak8RUHbhaeM5827QWczB5SChFVJ7aYdQnj-kiUHR8/pub?single=true&output=csv';
+const EXCLUDED_CAMPAIGN=/\bNID[\s_\-]*(feb|february)[\s_\-,'’]*(20)?24\b/i; // campaign hidden everywhere on this page
 const CAMPAIGN_SHEETS_URL='data/leftover-campaign-sheets.json';
 const UC_SHAPE='data/shp/ucs.zip';
 const DISTRICT_SHAPE='data/shp/districts.zip';
@@ -287,7 +296,7 @@ async function loadLeftoverRows(){
   if(!manifestResponse.ok)throw new Error(`Campaign sheet list returned HTTP ${manifestResponse.status}.`);
   const sheets=await manifestResponse.json();
   if(!Array.isArray(sheets)||!sheets.length)throw new Error('Campaign sheet list is empty or invalid.');
-  const results=await Promise.all(sheets.map(async sheet=>{
+  const results=await Promise.all(sheets.filter(sheet=>!EXCLUDED_CAMPAIGN.test(String(sheet&&sheet.name||''))).map(async sheet=>{
     const url=new URL(DATA_URL);url.searchParams.set('gid',String(sheet.gid));
     const response=await fetch(url.href,{cache:'no-store'});
     if(!response.ok)throw new Error(`Campaign sheet "${sheet.name}" returned HTTP ${response.status}.`);
@@ -300,7 +309,7 @@ async function loadLeftoverRows(){
       const t=num(g(o,'target')),c=num(g(o,'cov')),r={camp:g(o,'campaign')||sheet.name,dist:g(o,'district'),uc:g(o,'uc')||'Not stated',status:normStatus(g(o,'status')),
         reason:g(o,'reason')||'Not stated',detail:g(o,'detail')||'Not stated',act:g(o,'actions'),t,c,na:num(g(o,'sna')),rf:num(g(o,'sref'))};
       r.ms=M.smiss&&g(o,'smiss')!==''?num(g(o,'smiss')):Math.max(0,t-c);r.sec=secOf(r.reason);return r;
-    }).filter(row=>row.dist);
+    }).filter(row=>row.dist&&!EXCLUDED_CAMPAIGN.test(row.camp));
   }));
   return results.flat();
 }
@@ -737,6 +746,73 @@ async function exportExcel(){
     $('#exportPptBtn').disabled=false;
   }
 }
+
+// ---------- per-panel CSV / Excel export (every chart and table) ----------
+(function(){
+  const clean=v=>String(v==null?'':v).replace(/\s+/g,' ').trim();
+  const safe=v=>clean(v).replace(/[<>:"|?*\\\/]/g,'-').slice(0,70);
+  const stamp=()=>new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
+  const asValue=t=>{const n=t.replace(/,/g,'');return /^-?(0|[1-9]\d*)(\.\d+)?$/.test(n)?Number(n):t};
+  function tableRows(table){
+    return [...table.querySelectorAll('tr')].map(tr=>[...tr.children].map(c=>asValue(clean(c.textContent)))).filter(r=>r.some(v=>v!==''));
+  }
+  function chartRows(chart,title){
+    const labels=(chart.data.labels||[]).map(l=>Array.isArray(l)?l.join(' '):l);
+    const ds=chart.data.datasets||[];
+    const first=/^status$/i.test(title)?'Status':/campaign/i.test(title)?'Campaign':/district/i.test(title)?'District':'Category';
+    const head=[first,...ds.map((d,i)=>d.label||(ds.length>1?'Series '+(i+1):'Count'))];
+    return [head,...labels.map((l,i)=>[l,...ds.map(d=>{const v=d.data[i];return v==null?'':v})])];
+  }
+  function panelInfo(panel){
+    const h2=panel.querySelector(':scope>h2');
+    const title=clean(h2&&h2.firstChild?h2.firstChild.textContent:'Export');
+    const sec=panel.closest('.sec'),h3=sec&&sec.querySelector(':scope>h3');
+    const section=clean(h3?h3.textContent:'');
+    let rows=[];
+    const canvas=panel.querySelector('canvas'),table=panel.querySelector('table');
+    if(canvas&&typeof charts!=='undefined'&&charts[canvas.id])rows=chartRows(charts[canvas.id],title);
+    else if(table)rows=tableRows(table);
+    return {title,section,rows};
+  }
+  function download(blob,name){
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
+    document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+  }
+  function toCsv(rows){
+    return '\ufeff'+rows.map(r=>r.map(v=>{const x=String(v==null?'':v);return /[",\r\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x}).join(',')).join('\r\n');
+  }
+  async function exportPanel(panel,fmt,btn){
+    const {title,section,rows}=panelInfo(panel),err=document.getElementById('err');
+    if(rows.length<2){err.style.display='block';err.textContent='There is no data to export for "'+title+'" with the current filters.';return}
+    const base=safe((section?section+' - ':'')+title)+' - '+stamp();
+    if(fmt==='csv'){download(new Blob([toCsv(rows)],{type:'text/csv;charset=utf-8'}),base+'.csv');return}
+    const old=btn.textContent;btn.disabled=true;btn.textContent='Preparing...';
+    try{
+      const X=await loadXlsx(),wb=X.utils.book_new(),ws=X.utils.aoa_to_sheet(rows);
+      ws['!cols']=rows[0].map((_,c)=>({wch:Math.min(48,Math.max(10,...rows.map(r=>String(r[c]==null?'':r[c]).length+2)))}));
+      X.utils.book_append_sheet(wb,ws,safe(title).replace(/[\[\]]/g,'').slice(0,31)||'Data');
+      X.writeFile(wb,base+'.xlsx');
+    }catch(e){console.error(e);err.style.display='block';err.textContent='Could not export Excel: '+(e&&e.message?e.message:String(e))}
+    finally{btn.disabled=false;btn.textContent=old}
+  }
+  function decorate(){
+    document.querySelectorAll('#main .panel').forEach(panel=>{
+      const h2=panel.querySelector(':scope>h2');
+      if(!h2||h2.querySelector('.pexp')||(!panel.querySelector('canvas')&&!panel.querySelector('table')))return;
+      h2.classList.add('has-export');
+      const box=document.createElement('span');box.className='pexp';
+      box.innerHTML='<button type="button" data-fmt="csv" title="Download this data as CSV">⇩ CSV</button><button type="button" data-fmt="xlsx" title="Download this data as Excel">⇩ Excel</button>';
+      h2.appendChild(box);
+    });
+  }
+  document.addEventListener('click',e=>{
+    const btn=e.target.closest&&e.target.closest('.pexp button');if(!btn)return;
+    exportPanel(btn.closest('.panel'),btn.dataset.fmt,btn);
+  });
+  let queued=false;
+  new MutationObserver(()=>{if(queued)return;queued=true;Promise.resolve().then(()=>{queued=false;decorate()})}).observe(document.getElementById('main'),{childList:true,subtree:true});
+  decorate();
+})();
 </script>
 <script src="dashboard-export.js"></script>
 </body>
