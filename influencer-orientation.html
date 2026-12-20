@@ -322,13 +322,26 @@ function makeChart(id,type,data,options){
   }});
 }
 function renderCharts(rows){
-  const campaigns=state.campaigns;
+  const campaigns=state.campaigns,total=rows.length;
+  const pctOf=value=>total?Math.round(value/total*1000)/10:0;
   const campaignDatasets=[{label:"Oriented",data:campaigns.map(campaign=>rows.filter(row=>norm(row.orientations[campaign])==="ORIENTED").length),backgroundColor:"#2f9e44",borderRadius:5}];
   makeChart("campaignChart","bar",{
     labels:campaigns,
     datasets:campaignDatasets
-  },{scales:{x:{grid:{display:false},ticks:{maxRotation:25,minRotation:0}},y:{beginAtZero:true,ticks:{precision:0},title:{display:true,text:"Influencers"}}}});
-  recordChartExport("campaignChart","Campaign",campaigns,campaignDatasets);
+  },{
+    layout:{padding:{top:38,right:8}},
+    scales:{x:{grid:{display:false},ticks:{maxRotation:25,minRotation:0}},y:{beginAtZero:true,ticks:{precision:0},title:{display:true,text:"Influencers"}}},
+    plugins:{
+      legend:{position:"bottom",labels:{usePointStyle:true,padding:16}},
+      tooltip:{mode:"index",intersect:false,callbacks:{label:ctx=>`${ctx.dataset.label}: ${Number(ctx.parsed.y).toLocaleString()} (${pctOf(ctx.parsed.y)}% of ${total.toLocaleString()} influencers)`}},
+      datalabels:{
+        display:ctx=>Number(ctx.dataset.data[ctx.dataIndex])>=0,clip:false,anchor:"end",align:"end",offset:2,
+        color:"#243447",font:{weight:"700",size:11},textAlign:"center",
+        formatter:value=>[Number(value).toLocaleString(),`${pctOf(value)}%`]
+      }
+    }
+  });
+  recordChartExport("campaignChart","Campaign",campaigns,[...campaignDatasets,{label:"% of total influencers",data:campaignDatasets[0].data.map(pctOf)}]);
   const genderCounts=new Map();
   rows.forEach(row=>{const label=row.gender||"Not stated";genderCounts.set(label,(genderCounts.get(label)||0)+1)});
   const genderLabels=[...genderCounts.keys()],genderDatasets=[{data:[...genderCounts.values()],backgroundColor:["#4c6ef5","#f06595","#adb5bd","#20c997"]}];
