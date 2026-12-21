@@ -123,14 +123,14 @@
 <header>
   <div>
     <h1>Anti-Polio Rumor Log</h1>
-    <p>Rumors and misinformation reported, by district, category and status</p>
+    <p>Rumors and misinformation reported, by district, platform and status</p>
   </div>
 </header>
 
 <div class="filters">
   <div><label class="t">District</label><span class="ms" id="msDistrict"></span></div>
   <div><label class="t">Status</label><span class="ms" id="msStatus"></span></div>
-  <div><label class="t">Category</label><span class="ms" id="msCategory"></span></div>
+  <div><label class="t">Platform</label><span class="ms" id="msCategory"></span></div>
   <div style="margin-left:auto"><input type="search" id="searchBox" placeholder="Search the log…" style="min-width:220px"></div>
 </div>
 
@@ -143,13 +143,13 @@
     <div class="kpi green"><div class="l">Blocked / Reported</div><div class="v" id="kResolved">–</div><div class="s" id="kResolvedS">&nbsp;</div></div>
     <div class="kpi orange"><div class="l">In Process / Pending</div><div class="v" id="kPending">–</div><div class="s" id="kPendingS">&nbsp;</div></div>
     <div class="kpi blue"><div class="l">Districts Affected</div><div class="v" id="kDist">–</div><div class="s" id="kDistS">&nbsp;</div></div>
-    <div class="kpi"><div class="l">Top Rumor Category</div><div class="v" id="kTop" style="font-size:1.25rem;line-height:1.3">–</div><div class="s" id="kTopS">&nbsp;</div></div>
+    <div class="kpi"><div class="l">Top Platform</div><div class="v" id="kTop" style="font-size:1.25rem;line-height:1.3">–</div><div class="s" id="kTopS">&nbsp;</div></div>
   </section>
 
   <div class="grid2">
     <div class="card"><div class="head"><h3>Rumors by District</h3><div class="chart-export" data-chart="chDistrict"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
       <div class="chartbox"><canvas id="chDistrict"></canvas></div></div>
-    <div class="card"><div class="head"><h3>Rumors by Category</h3><div class="chart-export" data-chart="chCategory"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
+    <div class="card"><div class="head"><h3>Rumors by Platform</h3><div class="chart-export" data-chart="chCategory"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
       <div class="chartbox"><canvas id="chCategory"></canvas></div></div>
   </div>
 
@@ -183,10 +183,10 @@
 // open the sheet, select the tab, and copy the gid from the browser URL.
 const SHEET_PUB = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQe4T87YXs8Dj7HRzvSt6WFnQ_w72022uM8weoakO0eG_tif3YG4w1fuMGw-g9S1zQDSsFvZBeHlsfG/pub";
 const CONFIG = {
-  sheetCsv: SHEET_PUB + "?output=csv",
+  sheetCsv: SHEET_PUB + "?gid=1&single=true&output=csv",   // gid=1 is the Rumor Log tab
   // Leave "" to auto-detect from the sheet headers. If a column is picked wrongly,
   // type its exact header text here (e.g. district: "District Name").
-  cols: { date: "", district: "", uc: "", category: "", description: "", source: "", action: "", status: "" },
+  cols: { date: "Date Reported", district: "District / Area", uc: "", category: "Platform", description: "Description", source: "Reported By", action: "Remarks / Response", status: "Action Status" },
   // Optional: list exact status values if auto-detection guesses wrong, e.g.
   // statusMap: { resolved: ["Addressed", "Closed"], pending: ["Open", "Ongoing"] }
   statusMap: { resolved: [], pending: [] },
@@ -223,7 +223,7 @@ const S = { rows: [], meta: {}, districts: new Set(), statuses: new Set(), categ
   allDistricts: [], allStatuses: [], allCategories: [] };
 const charts = {}, chartExports = {};
 const CHART_NAMES = {
-  chDistrict: "Rumors_by_District", chCategory: "Rumors_by_Category",
+  chDistrict: "Rumors_by_District", chCategory: "Rumors_by_Platform",
   chStatus: "Rumors_by_Status", chTrend: "Rumors_over_Time"
 };
 
@@ -297,11 +297,16 @@ function classify(status){           // -> "resolved" | "pending" | "unknown"
 function parseDate(v){
   if (!v) return null;
   const s = clean(v);
-  let d = new Date(s);
-  if (!isNaN(d)) return d;
-  const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
-  if (m){ let [, a, b, y] = m; if (y.length === 2) y = "20" + y; d = new Date(+y, +b - 1, +a); if (!isNaN(d)) return d; }
-  return null;
+  // The sheet writes day first (19/12/2026, 19-12-26, 19.12.2026)
+  const m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d+)$/);
+  if (m){
+    let [, day, mon, y] = m;
+    if (y.length === 2) y = "20" + y;
+    if (y.length !== 4 || +mon > 12 || +day > 31) return null;   // mistyped date: show as typed
+    return new Date(+y, +mon - 1, +day);
+  }
+  const d = new Date(s);
+  return !isNaN(d) && d.getFullYear() >= 2000 ? d : null;
 }
 
 /* ===========================================================
@@ -418,7 +423,7 @@ function renderCharts(rows){
 
   const cg = topGroups(tally(rows, r => r.category), CONFIG.maxCategories).sort((a, b) => b[1] - a[1]);
   barChart("chCategory", cg.map(x => x[0]), cg.map(x => x[1]), cg.map((_, i) => PALETTE[i % PALETTE.length]), false);
-  chartExports.chCategory = { headers: ["Category", "Rumors"], rows: cg.map(x => [x[0], x[1]]) };
+  chartExports.chCategory = { headers: ["Platform", "Rumors"], rows: cg.map(x => [x[0], x[1]]) };
 
   const sLabels = { resolved: "Blocked / Reported", pending: "Pending", unknown: "Not recorded" };
   const sg = ["resolved", "pending", "unknown"].map(k => [sLabels[k], rows.filter(r => r.statusClass === k).length]).filter(x => x[1] > 0);
@@ -441,10 +446,10 @@ function renderTable(rows){
     S.meta.date && { k: "dateStr", h: "Date" },
     { k: "district", h: "District" },
     S.meta.uc && { k: "uc", h: "UC" },
-    { k: "category", h: "Category" },
+    { k: "category", h: "Platform" },
     S.meta.description && { k: "description", h: "Rumor / Details" },
-    S.meta.source && { k: "source", h: "Source" },
-    S.meta.action && { k: "action", h: "Action Taken" },
+    S.meta.source && { k: "source", h: "Reported By" },
+    S.meta.action && { k: "action", h: "Remarks" },
     { k: "statusRaw", h: "Status" }
   ].filter(Boolean);
   $("logHead").innerHTML = cols.map(c => `<th>${esc(c.h)}</th>`).join("");
@@ -567,7 +572,7 @@ $("searchBox").addEventListener("input", render);
       btn.addEventListener("click", e => { document.querySelectorAll(".ms.open").forEach(o => { if (o !== el) o.classList.remove("open"); }); el.classList.toggle("open"); e.stopPropagation(); });
       setLabel();
     })();
-    buildMS($("msCategory"), "Category", S.allCategories, S.categories, render);
+    buildMS($("msCategory"), "Platform", S.allCategories, S.categories, render);
 
     render();
   } catch (err){
