@@ -140,8 +140,8 @@
 
   <section class="kpis">
     <div class="kpi red"><div class="l">Total Rumors</div><div class="v" id="kTotal">–</div><div class="s" id="kTotalS">&nbsp;</div></div>
-    <div class="kpi green"><div class="l">Resolved / Addressed</div><div class="v" id="kResolved">–</div><div class="s" id="kResolvedS">&nbsp;</div></div>
-    <div class="kpi orange"><div class="l">Pending</div><div class="v" id="kPending">–</div><div class="s" id="kPendingS">&nbsp;</div></div>
+    <div class="kpi green"><div class="l">Blocked / Reported</div><div class="v" id="kResolved">–</div><div class="s" id="kResolvedS">&nbsp;</div></div>
+    <div class="kpi orange"><div class="l">In Process / Pending</div><div class="v" id="kPending">–</div><div class="s" id="kPendingS">&nbsp;</div></div>
     <div class="kpi blue"><div class="l">Districts Affected</div><div class="v" id="kDist">–</div><div class="s" id="kDistS">&nbsp;</div></div>
     <div class="kpi"><div class="l">Top Rumor Category</div><div class="v" id="kTop" style="font-size:1.25rem;line-height:1.3">–</div><div class="s" id="kTopS">&nbsp;</div></div>
   </section>
@@ -256,7 +256,7 @@ function detectColumns(headers){
     description: pick(c.description, [/rumor (text|detail|content)/, /^description$/, /^details?$/, /^content$/, /rumor$/]),
     source:      pick(c.source, [/^source$/, /platform/, /medium/, /channel/, /reported (via|through)/]),
     action:      pick(c.action, [/action taken/, /response/, /intervention/, /resolution/, /^action$/]),
-    status:      pick(c.status, [/^status$/, /resolved|pending|open|closed/, /outcome|result/])
+    status:      pick(c.status, [/^status$/, /action status/, /status/, /resolved|pending|open|closed/, /outcome|result/])
   };
   if (m.description && m.description === m.category) m.description = null;
   return m;
@@ -289,9 +289,9 @@ function classify(status){           // -> "resolved" | "pending" | "unknown"
   const v = clean(status), low = v.toLowerCase();
   if ((CONFIG.statusMap.resolved || []).some(x => clean(x).toLowerCase() === low)) return "resolved";
   if ((CONFIG.statusMap.pending || []).some(x => clean(x).toLowerCase() === low)) return "pending";
-  if (/unresolved|unaddressed|\bnot\b|in progress|pending/.test(low)) return "pending";
-  if (/resolved|closed|addressed|completed|done|countered|cleared/.test(low)) return "resolved";
-  if (/pending|open|ongoing|unresolved|in progress|active/.test(low)) return "pending";
+  if (/unresolved|unaddressed|\bnot\b|in progress|in process|pending/.test(low)) return "pending";
+  if (/resolved|closed|addressed|completed|done|countered|cleared|blocked|reported/.test(low)) return "resolved";
+  if (/pending|open|ongoing|unresolved|in progress|in process|active/.test(low)) return "pending";
   return "unknown";
 }
 function parseDate(v){
@@ -420,7 +420,7 @@ function renderCharts(rows){
   barChart("chCategory", cg.map(x => x[0]), cg.map(x => x[1]), cg.map((_, i) => PALETTE[i % PALETTE.length]), false);
   chartExports.chCategory = { headers: ["Category", "Rumors"], rows: cg.map(x => [x[0], x[1]]) };
 
-  const sLabels = { resolved: "Resolved / Addressed", pending: "Pending", unknown: "Not recorded" };
+  const sLabels = { resolved: "Blocked / Reported", pending: "Pending", unknown: "Not recorded" };
   const sg = ["resolved", "pending", "unknown"].map(k => [sLabels[k], rows.filter(r => r.statusClass === k).length]).filter(x => x[1] > 0);
   doughnutChart("chStatus", sg.map(x => x[0]), sg.map(x => x[1]), ["#2ca02c", "#d62728", "#7b8794"]);
   chartExports.chStatus = { headers: ["Status", "Rumors"], rows: sg.map(x => [x[0], x[1]]) };
@@ -549,7 +549,7 @@ $("searchBox").addEventListener("input", render);
     S.allStatuses.forEach(x => S.statuses.add(x));
     S.allCategories.forEach(x => S.categories.add(x));
 
-    const statusLabel = { resolved: "Resolved / Addressed", pending: "Pending", unknown: "Not recorded" };
+    const statusLabel = { resolved: "Blocked / Reported", pending: "Pending", unknown: "Not recorded" };
     buildMS($("msDistrict"), "District", S.allDistricts, S.districts, render);
     // Status multi-select uses display labels in the UI but keeps S.statuses in raw keys.
     (function(){
