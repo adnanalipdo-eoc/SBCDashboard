@@ -658,7 +658,7 @@ function renderCharts(allRows){
   const covCamp = tally(covRows, r => r.campaign), covDist = tally(covRows, r => r.district);
   const mk = (st, cv) => [{ label: "Total refusals", data: st, color: "#e48a38" }, ...(hasCov ? [{ label: "Covered", data: cv, color: "#2ca02c" }] : [])];
   const campTot = campaigns.map(c => byCamp.get(c)?.n || 0), campCov = campaigns.map(c => covCamp.get(c)?.n || 0);
-  drawColumn("chCamp", campaigns, mk(campTot, campCov), { trend: true });
+  drawColumn("chCamp", campaigns, mk(campTot, campCov));
   chartExports.chCamp = { headers: ["Campaign", "Total refusals", ...(hasCov ? ["Covered", "Covered %"] : [])],
     rows: campaigns.map((l, i) => [l, campTot[i], ...(hasCov ? [campCov[i], pct(campCov[i], campTot[i])] : [])]) };
 
