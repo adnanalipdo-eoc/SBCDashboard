@@ -297,6 +297,8 @@ function classify(status){           // -> "resolved" | "pending" | "unknown"
 function parseDate(v){
   if (!v) return null;
   const s = clean(v);
+  // A date cell formatted as a number arrives as a day count, e.g. 46124 = 12 Apr 2026
+  if (/^\d{5}(\.\d+)?$/.test(s)) return new Date(1899, 11, 30 + Math.floor(+s));
   // The sheet writes day first (19/12/2026, 19-12-26, 19.12.2026)
   const m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d+)$/);
   if (m){
@@ -435,8 +437,9 @@ function renderCharts(rows){
     const byMonth = new Map();
     rows.forEach(r => { if (r.date){ const k = r.date.getFullYear() + "-" + String(r.date.getMonth() + 1).padStart(2, "0"); byMonth.set(k, (byMonth.get(k) || 0) + 1); } });
     const keys = [...byMonth.keys()].sort();
-    lineChart("chTrend", keys, keys.map(k => byMonth.get(k)));
-    chartExports.chTrend = { headers: ["Month", "Rumors"], rows: keys.map(k => [k, byMonth.get(k)]) };
+    const months = keys.map(k => new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString("en-GB", { month: "short", year: "numeric" }));
+    lineChart("chTrend", months, keys.map(k => byMonth.get(k)));
+    chartExports.chTrend = { headers: ["Month", "Rumors"], rows: keys.map((k, i) => [months[i], byMonth.get(k)]) };
   } else {
     $("trendCard").style.display = "none";
   }
@@ -534,7 +537,7 @@ $("searchBox").addEventListener("input", render);
       const date = m.date ? parseDate(r[m.date]) : null;
       const statusRaw = m.status ? clean(r[m.status]) : "";
       const row = {
-        date, dateStr: date ? date.toLocaleDateString() : (m.date ? clean(r[m.date]) : ""),
+        date, dateStr: date ? date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : (m.date ? clean(r[m.date]) : ""),
         district, uc: m.uc ? clean(r[m.uc]) : "",
         category: (m.category && clean(r[m.category])) || "Not recorded",
         description: m.description ? clean(r[m.description]) : "",
