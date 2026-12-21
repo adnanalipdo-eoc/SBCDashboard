@@ -233,7 +233,7 @@ const CHART_NAMES = {
 function loadCSV(url){
   return new Promise((resolve, reject) => {
     Papa.parse(url, {
-      download: true, header: true, skipEmptyLines: true,
+      download: true, header: false, skipEmptyLines: "greedy",
       complete: r => resolve(r),
       error: e => reject(new Error("Could not load the Google Sheet (" + (e.message || e) + ")"))
     });
@@ -261,11 +261,35 @@ function detectColumns(headers){
   if (m.description && m.description === m.category) m.description = null;
   return m;
 }
+// The sheet may have blank or title rows above the column headings, so find the heading row.
+function findTable(grid){
+  let at = -1, best = 0;
+  grid.slice(0, 30).forEach((row, i) => {
+    const cells = row.map(clean).filter(v => v && v.length <= 60);
+    const m = detectColumns(cells);
+    const score = m.district ? new Set(Object.values(m).filter(Boolean)).size : 0;
+    if (score > best){ best = score; at = i; }
+  });
+  if (at < 0){
+    const preview = grid.slice(0, 6).map((r, i) => "Row " + (i + 1) + ": " + (r.map(clean).filter(Boolean).join(" | ") || "(blank)"));
+    throw new Error("Could not find a heading row with a District column. First rows received: " + preview.join(" // "));
+  }
+  const seen = {};
+  const headers = grid[at].map((v, i) => {
+    // A blank heading can belong to a heading merged across the row above.
+    const h = clean(v) || clean(at > 0 ? grid[at - 1][i] : "") || "Column " + (i + 1);
+    seen[h] = (seen[h] || 0) + 1;
+    return seen[h] > 1 ? h + " (" + seen[h] + ")" : h;
+  });
+  const data = grid.slice(at + 1).map(r => Object.fromEntries(headers.map((h, i) => [h, r[i] ?? ""])));
+  return { headers, data };
+}
 function classify(status){           // -> "resolved" | "pending" | "unknown"
   if (!status) return "unknown";
   const v = clean(status), low = v.toLowerCase();
   if ((CONFIG.statusMap.resolved || []).some(x => clean(x).toLowerCase() === low)) return "resolved";
   if ((CONFIG.statusMap.pending || []).some(x => clean(x).toLowerCase() === low)) return "pending";
+  if (/unresolved|unaddressed|\bnot\b|in progress|pending/.test(low)) return "pending";
   if (/resolved|closed|addressed|completed|done|countered|cleared/.test(low)) return "resolved";
   if (/pending|open|ongoing|unresolved|in progress|active/.test(low)) return "pending";
   return "unknown";
@@ -492,14 +516,14 @@ $("searchBox").addEventListener("input", render);
   $("srcLink").href = SHEET_PUB.replace(/\/pub$/, "/pubhtml");
   try {
     const res = await loadCSV(CONFIG.sheetCsv + (CONFIG.sheetCsv.includes("?") ? "&" : "?") + "t=" + Date.now());
-    const headers = res.meta.fields || [], m = S.meta = detectColumns(headers);
+    const { headers, data } = findTable(res.data), m = S.meta = detectColumns(headers);
     const missing = ["district"].filter(k => !m[k]);
     if (missing.length) throw new Error("Could not find the " + missing.join(" / ") + " column in the sheet. Headers found: " + headers.map(h => "“" + h + "”").join(", ") +
       ". Set the exact header text in CONFIG.cols.");
     console.info("Detected columns:", m);
     if (!m.category) showNote("No rumor type/category column was detected, so rumors are grouped under “Not recorded”. If your sheet has one, set CONFIG.cols.category to its exact header text.");
 
-    S.rows = res.data.map(r => {
+    S.rows = data.map(r => {
       const district = clean(r[m.district]);
       if (!district) return null;
       const date = m.date ? parseDate(r[m.date]) : null;
