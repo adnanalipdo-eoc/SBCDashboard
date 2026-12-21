@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anti-Polio Rumor Log</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#fff; --text:#1f2933; --muted:#6b7785; --border:#dde2e8;
+    --primary:#1f4e79; --red:#d62728; --green:#2ca02c; --orange:#ff7f0e; --blue:#1f77b4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding-left:220px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  header{width:calc(100% + 220px);margin-left:-220px;background:var(--primary);color:#fff;padding:14px 24px 14px 244px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+  header h1{margin:0;font-size:1.35rem}
+  header p{margin:2px 0 0;font-size:.85rem;opacity:.85}
+  .site-sidebar{position:fixed;z-index:2000;inset:0 auto 0 0;width:220px;padding:20px 12px;background:#f8f8fc;border-right:1px solid var(--border);
+    box-shadow:2px 0 12px rgba(31,41,51,.08);overflow-y:auto}
+  .site-sidebar nav{display:grid;gap:8px}
+  .side-section-title{margin:5px 6px 0;color:#8993a5;font-size:.68rem;font-weight:800;letter-spacing:.09em}
+  .side-panel{--side-accent:#4f38d1;display:grid;gap:5px;padding:8px;background:#fff;border:1px solid #d9d8eb;border-left:4px solid var(--side-accent);border-radius:12px}
+  .side-panel-export{--side-accent:#2d8272;border-top-color:#c8dfd9;border-right-color:#c8dfd9;border-bottom-color:#c8dfd9}
+  .site-sidebar a,.site-sidebar summary,.site-sidebar button{display:flex;width:100%;min-height:42px;align-items:center;gap:10px;padding:8px 10px;border:1px solid transparent;border-radius:9px;background:#fff;
+    color:var(--text);font:inherit;font-size:.82rem;font-weight:600;text-align:left;text-decoration:none;white-space:nowrap;cursor:pointer}
+  .site-sidebar a:hover,.site-sidebar summary:hover,.site-sidebar button:hover{background:#f2f1ff;border-color:#c8c3f5;color:#4334b1}
+  .site-sidebar a[aria-current="page"]{background:#5429cc;border-color:#5429cc;color:#fff;box-shadow:0 3px 9px rgba(84,41,204,.24)}
+  .site-sidebar .side-icon{flex:0 0 22px;text-align:center;font-size:1.05rem}
+  .site-sidebar .side-caret{margin-left:auto;font-size:1.1rem;line-height:1}
+  .site-sidebar details{min-width:0}
+  .site-sidebar summary{list-style:none}
+  .site-sidebar summary::-webkit-details-marker{display:none}
+  .site-sidebar .side-submenu{display:grid;gap:4px;padding:2px 0 0 28px}
+  .site-sidebar .side-submenu button{min-height:38px;border-color:#c9dfd9;background:#f1f8f6;color:#246f61;font-size:.8rem}
+  .site-sidebar:focus-visible,.site-sidebar a:focus-visible,.site-sidebar button:focus-visible,.site-sidebar summary:focus-visible{outline:2px solid #1f77b4;outline-offset:2px}
+  @media(max-width:700px){
+    body{padding-left:64px}
+    header{width:calc(100% + 64px);margin-left:-64px;padding-left:84px;align-items:flex-start;flex-direction:column}
+    .site-sidebar{width:64px;padding:16px 6px}
+    .site-sidebar nav{gap:7px}
+    .site-sidebar .side-section-title{display:none}
+    .site-sidebar .side-panel{gap:4px;padding:4px;border:0;background:transparent}
+    .site-sidebar a,.site-sidebar summary,.site-sidebar button{justify-content:center;gap:0;padding:9px 4px}
+    .site-sidebar .side-label,.site-sidebar .side-caret{display:none}
+    .site-sidebar .side-submenu{position:fixed;left:64px;top:125px;width:180px;padding:8px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 4px 14px rgba(31,41,51,.16)}
+    .site-sidebar .side-submenu .side-label{display:inline}
+    .site-sidebar .side-submenu button{justify-content:flex-start;gap:10px;padding:8px 10px}
+    .site-sidebar details:not([open]) .side-submenu{display:none}
+  }
+  .filters{position:sticky;top:0;z-index:1000;display:flex;flex-wrap:wrap;gap:12px;align-items:center;
+    background:var(--card);padding:10px 24px;border-bottom:1px solid var(--border)}
+  .filters label.t{font-size:.8rem;color:var(--muted);margin-right:4px}
+  main{padding:18px 24px;max-width:1500px;margin:0 auto}
+  .alert{background:#fde8e8;border:1px solid #f5b5b5;color:#8a1c1c;padding:12px 16px;border-radius:8px;margin-bottom:14px;display:none}
+  .note{display:none;margin:0 0 14px;padding:9px 14px;background:#fff;border:1px solid var(--border);border-left:4px solid #0f827b;border-radius:8px;font-size:.82rem;color:var(--muted);line-height:1.5}
+
+  /* multi-select */
+  .ms{position:relative}
+  .ms-btn,select,input[type="search"]{font:inherit;font-size:.9rem;padding:7px 12px;border:1px solid var(--border);border-radius:6px;background:#fff;cursor:pointer;min-width:180px;text-align:left}
+  .ms-panel{display:none;position:absolute;top:100%;left:0;margin-top:4px;background:#fff;border:1px solid var(--border);
+    border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.12);min-width:240px;max-height:320px;overflow:auto;padding:8px}
+  .ms.open .ms-panel{display:block}
+  .ms-panel .acts{display:flex;gap:10px;padding:2px 4px 8px;border-bottom:1px solid var(--border);margin-bottom:6px;font-size:.8rem}
+  .ms-panel .acts a{color:var(--primary);cursor:pointer;text-decoration:underline}
+  .ms-panel label{display:flex;gap:8px;align-items:center;padding:4px;font-size:.88rem;cursor:pointer;border-radius:4px}
+  .ms-panel label:hover{background:#f0f4f8}
+
+  /* KPI */
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:18px}
+  .kpi{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px 18px;border-left:5px solid var(--primary)}
+  .kpi .l{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .kpi .v{font-size:2rem;font-weight:700;margin-top:4px}
+  .kpi .s{font-size:.9rem;color:var(--muted);margin-top:2px}
+  .kpi.red{border-left-color:var(--red)} .kpi.green{border-left-color:var(--green)}
+  .kpi.orange{border-left-color:var(--orange)} .kpi.blue{border-left-color:var(--blue)}
+
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;margin-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+  .card h3{margin:0 0 10px;font-size:1rem}
+  .card .head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+  .card .head h3{margin:0}
+  .chart-export{display:flex;gap:6px;flex-wrap:wrap}
+  .chart-export-btn{font:inherit;font-size:.74rem;font-weight:600;padding:5px 10px;border:1px solid var(--border);border-radius:6px;
+    background:#fff;color:var(--primary);cursor:pointer;white-space:nowrap}
+  .chart-export-btn:hover{background:#eef3fa;border-color:var(--primary)}
+  .chartbox{position:relative;height:330px}
+  footer{text-align:center;color:var(--muted);font-size:.8rem;padding:18px}
+
+  /* log table */
+  .log-wrap{overflow:auto;max-height:560px;border:1px solid var(--border);border-radius:8px}
+  table.logtable{width:100%;border-collapse:collapse;font-size:.85rem;white-space:nowrap}
+  table.logtable thead th{position:sticky;top:0;background:#f4f6f9;text-align:left;padding:9px 12px;border-bottom:2px solid var(--border);z-index:1}
+  table.logtable tbody td{padding:8px 12px;border-bottom:1px solid var(--border);max-width:360px;white-space:normal}
+  table.logtable tbody tr:hover{background:#f7f9fc}
+  .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.76rem;font-weight:700}
+  .pill.resolved{background:#e4f4e8;color:#1b6e2e}
+  .pill.pending{background:#fde8e8;color:#8a1c1c}
+  .pill.unknown{background:#eef1f5;color:var(--muted)}
+  .hint{margin:0;font-size:.82rem;color:var(--muted)}
+</style>
+<link rel="stylesheet" href="dashboard-theme.css">
+</head>
+<body>
+
+<aside class="site-sidebar" aria-label="Dashboard navigation">
+  <nav>
+    <p class="side-section-title">OVERVIEW</p>
+    <div class="side-panel">
+      <a href="refusal-profiling.html" class="side-link" title="Refusal Profiling"><span class="side-icon" aria-hidden="true">◐</span><span class="side-label">Refusal Profiling</span></a>
+      <a href="index.html" class="side-link" title="PMC and Refusal Clusters"><span class="side-icon" aria-hidden="true">⌂</span><span class="side-label">PMC and Refusal Clusters</span></a>
+      <a href="leftover.html" class="side-link" title="Leftover"><span class="side-icon" aria-hidden="true">▤</span><span class="side-label">Leftover</span></a>
+      <a href="south-kp.html" class="side-link" title="SKP UC Categorization"><span class="side-icon" aria-hidden="true">◈</span><span class="side-label">SKP UC Categorization</span></a>
+      <a href="influencer-orientation.html" class="side-link" title="Influencer Orientation"><span class="side-icon" aria-hidden="true">◎</span><span class="side-label">Influencer Orientation</span></a>
+      <a href="rumor-log.html" class="side-link" aria-current="page" title="Rumor Log"><span class="side-icon" aria-hidden="true">◆</span><span class="side-label">Rumor Log</span></a>
+    </div>
+  </nav>
+</aside>
+
+<header>
+  <div>
+    <h1>Anti-Polio Rumor Log</h1>
+    <p>Rumors and misinformation reported, by district, category and status</p>
+  </div>
+</header>
+
+<div class="filters">
+  <div><label class="t">District</label><span class="ms" id="msDistrict"></span></div>
+  <div><label class="t">Status</label><span class="ms" id="msStatus"></span></div>
+  <div><label class="t">Category</label><span class="ms" id="msCategory"></span></div>
+  <div style="margin-left:auto"><input type="search" id="searchBox" placeholder="Search the log…" style="min-width:220px"></div>
+</div>
+
+<main>
+  <div class="alert" id="alert"></div>
+  <div class="note" id="note"></div>
+
+  <section class="kpis">
+    <div class="kpi red"><div class="l">Total Rumors</div><div class="v" id="kTotal">–</div><div class="s" id="kTotalS">&nbsp;</div></div>
+    <div class="kpi green"><div class="l">Resolved / Addressed</div><div class="v" id="kResolved">–</div><div class="s" id="kResolvedS">&nbsp;</div></div>
+    <div class="kpi orange"><div class="l">Pending</div><div class="v" id="kPending">–</div><div class="s" id="kPendingS">&nbsp;</div></div>
+    <div class="kpi blue"><div class="l">Districts Affected</div><div class="v" id="kDist">–</div><div class="s" id="kDistS">&nbsp;</div></div>
+    <div class="kpi"><div class="l">Top Rumor Category</div><div class="v" id="kTop" style="font-size:1.25rem;line-height:1.3">–</div><div class="s" id="kTopS">&nbsp;</div></div>
+  </section>
+
+  <div class="grid2">
+    <div class="card"><div class="head"><h3>Rumors by District</h3><div class="chart-export" data-chart="chDistrict"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
+      <div class="chartbox"><canvas id="chDistrict"></canvas></div></div>
+    <div class="card"><div class="head"><h3>Rumors by Category</h3><div class="chart-export" data-chart="chCategory"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
+      <div class="chartbox"><canvas id="chCategory"></canvas></div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><div class="head"><h3>Status Breakdown</h3><div class="chart-export" data-chart="chStatus"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
+      <div class="chartbox"><canvas id="chStatus"></canvas></div></div>
+    <div class="card" id="trendCard" style="display:none"><div class="head"><h3>Rumors Over Time</h3><div class="chart-export" data-chart="chTrend"><button type="button" class="chart-export-btn" data-format="csv">⇩ CSV</button><button type="button" class="chart-export-btn" data-format="xlsx">⇩ Excel</button></div></div>
+      <div class="chartbox"><canvas id="chTrend"></canvas></div></div>
+  </div>
+
+  <div class="card">
+    <div class="head"><h3>Rumor Log</h3>
+      <div class="chart-export"><button type="button" class="chart-export-btn" id="btnLogCsv">⇩ CSV</button><button type="button" class="chart-export-btn" id="btnLogXlsx">⇩ Excel</button></div>
+    </div>
+    <p class="hint" id="logCount">&nbsp;</p>
+    <div class="log-wrap"><table class="logtable" id="logTable">
+      <thead><tr id="logHead"></tr></thead>
+      <tbody id="logBody"></tbody>
+    </table></div>
+  </div>
+</main>
+
+<footer>Source: <a id="srcLink" href="#" target="_blank" rel="noopener noreferrer">Anti-Polio Rumor Log (Google Sheet)</a></footer>
+
+<script>
+/* ===========================================================
+   CONFIG — edit sheet link / column names here
+   =========================================================== */
+// Published Google Sheet (File > Share > Publish to web). If the log lives on a
+// tab other than the first/default one, add "&gid=<id>" to sheetCsv below —
+// open the sheet, select the tab, and copy the gid from the browser URL.
+const SHEET_PUB = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQe4T87YXs8Dj7HRzvSt6WFnQ_w72022uM8weoakO0eG_tif3YG4w1fuMGw-g9S1zQDSsFvZBeHlsfG/pub";
+const CONFIG = {
+  sheetCsv: SHEET_PUB + "?output=csv",
+  // Leave "" to auto-detect from the sheet headers. If a column is picked wrongly,
+  // type its exact header text here (e.g. district: "District Name").
+  cols: { date: "", district: "", uc: "", category: "", description: "", source: "", action: "", status: "" },
+  // Optional: list exact status values if auto-detection guesses wrong, e.g.
+  // statusMap: { resolved: ["Addressed", "Closed"], pending: ["Open", "Ongoing"] }
+  statusMap: { resolved: [], pending: [] },
+  maxCategories: 9   // categories beyond the top N are grouped as "Other" in charts
+};
+
+/* ===========================================================
+   HELPERS
+   =========================================================== */
+const $ = id => document.getElementById(id);
+const fmt = n => Number(n).toLocaleString();
+const pct = (a, b) => b > 0 ? Math.round(a / b * 1000) / 10 : 0;
+const clean = v => String(v ?? "").replace(/\s+/g, " ").trim();
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+function showError(msg){ const el = $("alert"); el.style.display = "block"; el.innerHTML = msg; }
+function showNote(msg){ const el = $("note"); el.style.display = "block"; el.innerHTML = msg; }
+
+const PALETTE = ["#1f4e79", "#d95f02", "#1b9e77", "#7570b3", "#c2185b", "#5a8f1c", "#a67c00", "#0f827b", "#8c564b"];
+const OTHER_COLOR = "#7b8794";
+if (window.ChartDataLabels) Chart.register(ChartDataLabels);
+Chart.defaults.font.family = 'system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+Chart.defaults.color = "#64748b";
+Chart.defaults.plugins.legend.labels.usePointStyle = true;
+Chart.defaults.plugins.legend.labels.boxWidth = 9;
+Chart.defaults.plugins.legend.labels.padding = 14;
+Chart.defaults.plugins.tooltip.backgroundColor = "#172b4d";
+Chart.defaults.plugins.tooltip.padding = 11;
+Chart.defaults.plugins.tooltip.cornerRadius = 9;
+
+/* ===========================================================
+   STATE
+   =========================================================== */
+const S = { rows: [], meta: {}, districts: new Set(), statuses: new Set(), categories: new Set(),
+  allDistricts: [], allStatuses: [], allCategories: [] };
+const charts = {}, chartExports = {};
+const CHART_NAMES = {
+  chDistrict: "Rumors_by_District", chCategory: "Rumors_by_Category",
+  chStatus: "Rumors_by_Status", chTrend: "Rumors_over_Time"
+};
+
+/* ===========================================================
+   LOADING + COLUMN DETECTION
+   =========================================================== */
+function loadCSV(url){
+  return new Promise((resolve, reject) => {
+    Papa.parse(url, {
+      download: true, header: true, skipEmptyLines: true,
+      complete: r => resolve(r),
+      error: e => reject(new Error("Could not load the Google Sheet (" + (e.message || e) + ")"))
+    });
+  });
+}
+const hnorm = h => String(h).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+function detectColumns(headers){
+  const H = headers.map(h => ({ h, n: hnorm(h) }));
+  const pick = (manual, tests) => {
+    if (manual) return headers.find(h => hnorm(h) === hnorm(manual)) || null;
+    for (const t of tests){ const f = H.find(x => t.test(x.n)); if (f) return f.h; }
+    return null;
+  };
+  const c = CONFIG.cols;
+  const m = {
+    date:        pick(c.date, [/^date$/, /date reported/, /^reported$/, /date/]),
+    district:    pick(c.district, [/^district$/, /^district name$/, /district(?! code| id)/]),
+    uc:          pick(c.uc, [/^uc$/, /^uc name$/, /\buc\b/, /union council/]),
+    category:    pick(c.category, [/rumor type/, /type of rumor/, /^category$/, /^type$/, /rumor categ/, /topic/]),
+    description: pick(c.description, [/rumor (text|detail|content)/, /^description$/, /^details?$/, /^content$/, /rumor$/]),
+    source:      pick(c.source, [/^source$/, /platform/, /medium/, /channel/, /reported (via|through)/]),
+    action:      pick(c.action, [/action taken/, /response/, /intervention/, /resolution/, /^action$/]),
+    status:      pick(c.status, [/^status$/, /resolved|pending|open|closed/, /outcome|result/])
+  };
+  if (m.description && m.description === m.category) m.description = null;
+  return m;
+}
+function classify(status){           // -> "resolved" | "pending" | "unknown"
+  if (!status) return "unknown";
+  const v = clean(status), low = v.toLowerCase();
+  if ((CONFIG.statusMap.resolved || []).some(x => clean(x).toLowerCase() === low)) return "resolved";
+  if ((CONFIG.statusMap.pending || []).some(x => clean(x).toLowerCase() === low)) return "pending";
+  if (/resolved|closed|addressed|completed|done|countered|cleared/.test(low)) return "resolved";
+  if (/pending|open|ongoing|unresolved|in progress|active/.test(low)) return "pending";
+  return "unknown";
+}
+function parseDate(v){
+  if (!v) return null;
+  const s = clean(v);
+  let d = new Date(s);
+  if (!isNaN(d)) return d;
+  const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  if (m){ let [, a, b, y] = m; if (y.length === 2) y = "20" + y; d = new Date(+y, +b - 1, +a); if (!isNaN(d)) return d; }
+  return null;
+}
+
+/* ===========================================================
+   FILTERS
+   =========================================================== */
+function filteredRows(){
+  const q = clean($("searchBox").value).toLowerCase();
+  return S.rows.filter(r =>
+    S.districts.has(r.district) && S.statuses.has(r.statusClass) && S.categories.has(r.category) &&
+    (!q || r.__search.includes(q))
+  );
+}
+function buildMS(el, label, items, set, onChange){
+  el.className = "ms";
+  el.innerHTML = '<button type="button" class="ms-btn"></button><div class="ms-panel"></div>';
+  const btn = el.querySelector(".ms-btn"), panel = el.querySelector(".ms-panel");
+  const setLabel = () => btn.textContent = label + ": " + (set.size === items.length ? "All" : set.size + " selected") + " ▾";
+  panel.innerHTML = '<div class="acts"><a data-a="all">Select all</a><a data-a="none">Clear</a></div>' +
+    items.map((it, i) => `<label><input type="checkbox" data-i="${i}" ${set.has(it) ? "checked" : ""}> ${esc(it || "(blank)")}</label>`).join("");
+  panel.addEventListener("change", e => {
+    const i = e.target.dataset.i; if (i === undefined) return;
+    e.target.checked ? set.add(items[i]) : set.delete(items[i]);
+    setLabel(); onChange();
+  });
+  panel.addEventListener("click", e => {
+    e.stopPropagation();
+    const a = e.target.dataset.a; if (!a) return;
+    set.clear(); if (a === "all") items.forEach(x => set.add(x));
+    panel.querySelectorAll("input").forEach(cb => cb.checked = a === "all");
+    setLabel(); onChange();
+  });
+  btn.addEventListener("click", e => {
+    document.querySelectorAll(".ms.open").forEach(o => { if (o !== el) o.classList.remove("open"); });
+    el.classList.toggle("open"); e.stopPropagation();
+  });
+  setLabel();
+}
+document.addEventListener("click", () => document.querySelectorAll(".ms.open").forEach(o => o.classList.remove("open")));
+
+/* ===========================================================
+   CHARTS
+   =========================================================== */
+function tally(rows, keyFn){
+  const m = new Map();
+  rows.forEach(r => { const k = keyFn(r); if (k == null) return; m.set(k, (m.get(k) || 0) + 1); });
+  return m;
+}
+function topGroups(map, max){
+  const sorted = [...map.entries()].sort((a, b) => b[1] - a[1]);
+  if (sorted.length <= max) return sorted;
+  const top = sorted.slice(0, max), rest = sorted.slice(max).reduce((s, x) => s + x[1], 0);
+  if (rest) top.push(["Other", rest]);
+  return top;
+}
+function barChart(id, labels, data, colors, horizontal){
+  if (charts[id]) charts[id].destroy();
+  const el = $(id); if (!el) return;
+  charts[id] = new Chart(el, {
+    type: "bar",
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 4, maxBarThickness: 36 }] },
+    options: {
+      indexAxis: horizontal ? "y" : "x", responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, datalabels: { anchor: "end", align: horizontal ? "end" : "top", color: "#172b4d", font: { weight: 700, size: 11 }, formatter: v => fmt(v) } },
+      scales: { x: { beginAtZero: true, ticks: { precision: 0 } }, y: { beginAtZero: true, ticks: { precision: 0 } } }
+    },
+    plugins: window.ChartDataLabels ? [ChartDataLabels] : []
+  });
+}
+function doughnutChart(id, labels, data, colors){
+  if (charts[id]) charts[id].destroy();
+  const el = $(id); if (!el) return;
+  charts[id] = new Chart(el, {
+    type: "doughnut",
+    data: { labels, datasets: [{ data, backgroundColor: colors }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: "right" }, datalabels: { color: "#fff", font: { weight: 700, size: 11 },
+        formatter: (v, ctx) => { const t = ctx.chart.data.datasets[0].data.reduce((a, b) => a + b, 0); return t ? pct(v, t) + "%" : ""; } } }
+    },
+    plugins: window.ChartDataLabels ? [ChartDataLabels] : []
+  });
+}
+function lineChart(id, labels, data){
+  if (charts[id]) charts[id].destroy();
+  const el = $(id); if (!el) return;
+  charts[id] = new Chart(el, {
+    type: "line",
+    data: { labels, datasets: [{ data, borderColor: "#1f4e79", backgroundColor: "rgba(31,78,121,.12)", fill: true, tension: .25, pointRadius: 2 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+}
+
+/* ===========================================================
+   RENDER
+   =========================================================== */
+function renderKpis(rows){
+  const resolved = rows.filter(r => r.statusClass === "resolved").length;
+  const pending = rows.filter(r => r.statusClass === "pending").length;
+  const dSet = new Set(rows.map(r => r.district).filter(Boolean));
+  const cats = tally(rows, r => r.category);
+  const top = [...cats.entries()].sort((a, b) => b[1] - a[1])[0];
+  $("kTotal").textContent = fmt(rows.length);
+  $("kResolved").textContent = fmt(resolved); $("kResolvedS").textContent = `${pct(resolved, rows.length)}% of total`;
+  $("kPending").textContent = fmt(pending); $("kPendingS").textContent = `${pct(pending, rows.length)}% of total`;
+  $("kDist").textContent = fmt(dSet.size); $("kDistS").textContent = "distinct districts";
+  $("kTop").textContent = top ? top[0] : "–";
+  $("kTopS").textContent = top ? `${fmt(top[1])} rumors (${pct(top[1], rows.length)}%)` : " ";
+}
+function renderCharts(rows){
+  const dg = topGroups(tally(rows, r => r.district), CONFIG.maxCategories).sort((a, b) => b[1] - a[1]);
+  barChart("chDistrict", dg.map(x => x[0]), dg.map(x => x[1]), dg.map((_, i) => PALETTE[i % PALETTE.length]), true);
+  chartExports.chDistrict = { headers: ["District", "Rumors"], rows: dg.map(x => [x[0], x[1]]) };
+
+  const cg = topGroups(tally(rows, r => r.category), CONFIG.maxCategories).sort((a, b) => b[1] - a[1]);
+  barChart("chCategory", cg.map(x => x[0]), cg.map(x => x[1]), cg.map((_, i) => PALETTE[i % PALETTE.length]), false);
+  chartExports.chCategory = { headers: ["Category", "Rumors"], rows: cg.map(x => [x[0], x[1]]) };
+
+  const sLabels = { resolved: "Resolved / Addressed", pending: "Pending", unknown: "Not recorded" };
+  const sg = ["resolved", "pending", "unknown"].map(k => [sLabels[k], rows.filter(r => r.statusClass === k).length]).filter(x => x[1] > 0);
+  doughnutChart("chStatus", sg.map(x => x[0]), sg.map(x => x[1]), ["#2ca02c", "#d62728", "#7b8794"]);
+  chartExports.chStatus = { headers: ["Status", "Rumors"], rows: sg.map(x => [x[0], x[1]]) };
+
+  if (S.meta.date){
+    $("trendCard").style.display = "";
+    const byMonth = new Map();
+    rows.forEach(r => { if (r.date){ const k = r.date.getFullYear() + "-" + String(r.date.getMonth() + 1).padStart(2, "0"); byMonth.set(k, (byMonth.get(k) || 0) + 1); } });
+    const keys = [...byMonth.keys()].sort();
+    lineChart("chTrend", keys, keys.map(k => byMonth.get(k)));
+    chartExports.chTrend = { headers: ["Month", "Rumors"], rows: keys.map(k => [k, byMonth.get(k)]) };
+  } else {
+    $("trendCard").style.display = "none";
+  }
+}
+function renderTable(rows){
+  const cols = [
+    S.meta.date && { k: "dateStr", h: "Date" },
+    { k: "district", h: "District" },
+    S.meta.uc && { k: "uc", h: "UC" },
+    { k: "category", h: "Category" },
+    S.meta.description && { k: "description", h: "Rumor / Details" },
+    S.meta.source && { k: "source", h: "Source" },
+    S.meta.action && { k: "action", h: "Action Taken" },
+    { k: "statusRaw", h: "Status" }
+  ].filter(Boolean);
+  $("logHead").innerHTML = cols.map(c => `<th>${esc(c.h)}</th>`).join("");
+  const pillClass = r => r.statusClass === "resolved" ? "resolved" : r.statusClass === "pending" ? "pending" : "unknown";
+  $("logBody").innerHTML = rows.map(r => "<tr>" + cols.map(c => {
+    if (c.k === "statusRaw") return `<td><span class="pill ${pillClass(r)}">${esc(r.statusRaw || "Not recorded")}</span></td>`;
+    return `<td>${esc(r[c.k] ?? "")}</td>`;
+  }).join("") + "</tr>").join("");
+  $("logCount").textContent = `Showing ${fmt(rows.length)} of ${fmt(S.rows.length)} rumors`;
+}
+function render(){
+  const rows = filteredRows();
+  renderKpis(rows); renderCharts(rows); renderTable(rows);
+}
+
+/* ===========================================================
+   EXPORT (CSV / Excel)
+   =========================================================== */
+let xlsxLoadPromise = null;
+function loadXlsx(){
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (!xlsxLoadPromise){
+    xlsxLoadPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+      s.onload = () => window.XLSX ? resolve(window.XLSX) : reject(new Error("Excel library failed to start."));
+      s.onerror = () => reject(new Error("Could not load the Excel library. Check your internet connection."));
+      document.head.appendChild(s);
+    }).catch(e => { xlsxLoadPromise = null; throw e; });
+  }
+  return xlsxLoadPromise;
+}
+const csvEscape = v => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+function downloadCSV(name, headers, rows){
+  const csv = [headers, ...rows].map(r => r.map(csvEscape).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" }));
+  const a = document.createElement("a"); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function exportData(name, headers, rows, format, btn){
+  if (!rows.length){ alert("No data to export yet."); return; }
+  const base = name + "_" + new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+  if (format === "csv"){ downloadCSV(base + ".csv", headers, rows); return; }
+  const label = btn ? btn.textContent : "";
+  try {
+    if (btn){ btn.disabled = true; btn.textContent = "..."; }
+    const X = await loadXlsx(), wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([headers, ...rows]), "Data");
+    X.writeFile(wb, base + ".xlsx");
+  } catch (e){ alert("Excel export failed: " + e.message); }
+  finally { if (btn){ btn.disabled = false; btn.textContent = label; } }
+}
+document.querySelectorAll(".chart-export[data-chart]").forEach(el => el.querySelectorAll(".chart-export-btn").forEach(b =>
+  b.addEventListener("click", () => { const d = chartExports[el.dataset.chart]; if (d) exportData(CHART_NAMES[el.dataset.chart] || el.dataset.chart, d.headers, d.rows, b.dataset.format, b); })));
+$("btnLogCsv").addEventListener("click", () => {
+  const cols = ["dateStr", "district", "uc", "category", "description", "source", "action", "statusRaw"];
+  exportData("Rumor_Log", cols, filteredRows().map(r => cols.map(c => r[c] ?? "")), "csv");
+});
+$("btnLogXlsx").addEventListener("click", (e) => {
+  const cols = ["dateStr", "district", "uc", "category", "description", "source", "action", "statusRaw"];
+  exportData("Rumor_Log", cols, filteredRows().map(r => cols.map(c => r[c] ?? "")), "xlsx", e.target);
+});
+$("searchBox").addEventListener("input", render);
+
+/* ===========================================================
+   INIT
+   =========================================================== */
+(async function init(){
+  $("srcLink").href = SHEET_PUB.replace(/\/pub$/, "/pubhtml");
+  try {
+    const res = await loadCSV(CONFIG.sheetCsv + (CONFIG.sheetCsv.includes("?") ? "&" : "?") + "t=" + Date.now());
+    const headers = res.meta.fields || [], m = S.meta = detectColumns(headers);
+    const missing = ["district"].filter(k => !m[k]);
+    if (missing.length) throw new Error("Could not find the " + missing.join(" / ") + " column in the sheet. Headers found: " + headers.map(h => "“" + h + "”").join(", ") +
+      ". Set the exact header text in CONFIG.cols.");
+    console.info("Detected columns:", m);
+    if (!m.category) showNote("No rumor type/category column was detected, so rumors are grouped under “Not recorded”. If your sheet has one, set CONFIG.cols.category to its exact header text.");
+
+    S.rows = res.data.map(r => {
+      const district = clean(r[m.district]);
+      if (!district) return null;
+      const date = m.date ? parseDate(r[m.date]) : null;
+      const statusRaw = m.status ? clean(r[m.status]) : "";
+      const row = {
+        date, dateStr: date ? date.toLocaleDateString() : (m.date ? clean(r[m.date]) : ""),
+        district, uc: m.uc ? clean(r[m.uc]) : "",
+        category: (m.category && clean(r[m.category])) || "Not recorded",
+        description: m.description ? clean(r[m.description]) : "",
+        source: m.source ? clean(r[m.source]) : "",
+        action: m.action ? clean(r[m.action]) : "",
+        statusRaw, statusClass: classify(statusRaw)
+      };
+      row.__search = Object.values(row).join(" ").toLowerCase();
+      return row;
+    }).filter(Boolean);
+    if (!S.rows.length) throw new Error("The sheet has no usable rows (need at least a District column with values).");
+
+    S.allDistricts = [...new Set(S.rows.map(r => r.district))].sort((a, b) => a.localeCompare(b));
+    S.allStatuses = ["resolved", "pending", "unknown"].filter(k => S.rows.some(r => r.statusClass === k));
+    S.allCategories = [...new Set(S.rows.map(r => r.category))].sort((a, b) => a.localeCompare(b));
+    S.allDistricts.forEach(x => S.districts.add(x));
+    S.allStatuses.forEach(x => S.statuses.add(x));
+    S.allCategories.forEach(x => S.categories.add(x));
+
+    const statusLabel = { resolved: "Resolved / Addressed", pending: "Pending", unknown: "Not recorded" };
+    buildMS($("msDistrict"), "District", S.allDistricts, S.districts, render);
+    // Status multi-select uses display labels in the UI but keeps S.statuses in raw keys.
+    (function(){
+      const el = $("msStatus"), items = S.allStatuses, labels = items.map(k => statusLabel[k]);
+      el.className = "ms"; el.innerHTML = '<button type="button" class="ms-btn"></button><div class="ms-panel"></div>';
+      const btn = el.querySelector(".ms-btn"), panel = el.querySelector(".ms-panel");
+      const setLabel = () => btn.textContent = "Status: " + (S.statuses.size === items.length ? "All" : S.statuses.size + " selected") + " ▾";
+      panel.innerHTML = '<div class="acts"><a data-a="all">Select all</a><a data-a="none">Clear</a></div>' +
+        labels.map((l, i) => `<label><input type="checkbox" data-i="${i}" checked> ${esc(l)}</label>`).join("");
+      panel.addEventListener("change", e => { const i = e.target.dataset.i; if (i === undefined) return;
+        e.target.checked ? S.statuses.add(items[i]) : S.statuses.delete(items[i]); setLabel(); render(); });
+      panel.addEventListener("click", e => { e.stopPropagation(); const a = e.target.dataset.a; if (!a) return;
+        S.statuses.clear(); if (a === "all") items.forEach(x => S.statuses.add(x));
+        panel.querySelectorAll("input").forEach(cb => cb.checked = a === "all"); setLabel(); render(); });
+      btn.addEventListener("click", e => { document.querySelectorAll(".ms.open").forEach(o => { if (o !== el) o.classList.remove("open"); }); el.classList.toggle("open"); e.stopPropagation(); });
+      setLabel();
+    })();
+    buildMS($("msCategory"), "Category", S.allCategories, S.categories, render);
+
+    render();
+  } catch (err){
+    console.error(err);
+    showError("<b>Error:</b> " + esc(err.message) + "<br>Open this page through a web server (GitHub Pages or <code>python -m http.server</code>), not by double-clicking the file.");
+  }
+})();
+</script>
+</body>
+</html>
